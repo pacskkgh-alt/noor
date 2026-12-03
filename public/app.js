@@ -1587,6 +1587,7 @@ async function viewAdminUsers(el) {
         <td><span class="status ${u.status === 'active' ? 'st-on' : 'st-off'}">${t('us.' + u.status)}</span></td>
         <td>${u.filesCount}</td><td>${fmtSize(u.storage)}</td><td>${fmtDate(u.createdAt)}</td>
         <td class="actions">${u.id === state.user.id ? `<span class="muted small">${t('adm.you')}</span>` : `
+          ${u.role !== 'admin' ? `<button class="btn btn-ghost btn-sm" data-act="files" title="${t('adm.userFiles')}">${icon('file')} <span class="hide-sm">${t('adm.userFiles')}</span></button>` : ''}
           <button class="btn btn-ghost btn-sm" data-act="toggle">${u.status === 'active' ? t('adm.suspend') : t('adm.activate')}</button>
           <button class="icon-btn danger" data-act="delete" title="${t('delete')}">${icon('trash')}</button>`}</td>
       </tr>`).join('') || `<tr><td colspan="7" class="muted center">${t('files.noResults')}</td></tr>`;
@@ -1598,6 +1599,7 @@ async function viewAdminUsers(el) {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const u = users.find(x => x.id === b.closest('tr').dataset.id);
     try {
+      if (b.dataset.act === 'files') return openUserFiles(u);
       if (b.dataset.act === 'toggle') {
         const next = u.status === 'active' ? 'suspended' : 'active';
         if (next === 'suspended' && !await confirmBox(t('adm.confirmSuspend', { name: u.name }), { okText: t('adm.suspend') })) return;
@@ -1609,6 +1611,38 @@ async function viewAdminUsers(el) {
         users.splice(users.indexOf(u), 1); draw(); toast(t('adm.movedToTrash'));
       }
     } catch (ex) { toast(errMsg(ex), 'err'); }
+  };
+}
+
+// ملفات مستخدم (للأدمن): عرض وتحميل، بدون إشعار للمستخدم ومع تسجيل داخلي في سجل النشاط
+async function openUserFiles(u) {
+  const { files } = await api('/api/admin/users/' + u.id + '/files');
+  const url = f => '/api/admin/files/' + f.id + '/content';
+  const m = modal(`
+    <div class="modal-head"><h2>${icon('file')} ${esc(t('adm.filesOf', { name: u.name }))}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <div class="modal-body">
+      <div class="info-box subtle">${icon('shield')} ${t('adm.filesNote')}</div>
+      ${files.length ? `<div class="trash-list">${files.map(f => `
+        <article class="card trash-item" data-id="${f.id}">
+          <span class="file-ic c-${f.category}">${icon(kindIcon(f.kind))}</span>
+          <div class="trash-text">
+            <b>${esc(f.title)}</b>
+            <small>${t('cat.' + f.category)} • ${fmtSize(f.size)}${f.imageCount ? ' • ' + t('viewer.images', { n: f.imageCount }) : ''}</small>
+            <small>${fmtDate(f.examDate || f.createdAt)}${f.center ? ' • ' + esc(f.center) : ''}</small>
+          </div>
+          <div class="row-gap trash-actions">
+            <button class="btn btn-ghost btn-sm" data-act="view">${icon('eye')} <span class="hide-sm">${t('view')}</span></button>
+            <a class="btn btn-ghost btn-sm" href="${url(f)}?download=1">${icon('download')} <span class="hide-sm">${t('download')}</span></a>
+          </div>
+        </article>`).join('')}</div>` : `<div class="empty">${icon('file')}<p>${t('adm.noFiles')}</p></div>`}
+    </div>`, { wide: true });
+  m.onclick = e => {
+    const b = e.target.closest('[data-act=view]'); if (!b) return;
+    const f = files.find(x => x.id === b.closest('.trash-item').dataset.id);
+    openFileViewer(f, {
+      url: url(f), canDownload: true, viewerMode: 'full',
+      dicomList: files.filter(x => x.kind === 'dicom').map(x => ({ file: x, url: url(x) })),
+    });
   };
 }
 

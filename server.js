@@ -840,6 +840,27 @@ app.get('/api/admin/trash', admin, (req, res) => {
   users.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   res.json({ files, users });
 });
+// ---------- ملفات المستخدمين (للأدمن) ----------
+// لا يصل للمستخدم أي إشعار؛ كل اطلاع يُسجَّل في سجل النشاط الذي لا يراه إلا الأدمن
+app.get('/api/admin/users/:id/files', admin, (req, res) => {
+  const u = db.users.find(x => x.id === req.params.id);
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  const files = db.files.filter(f => f.ownerId === u.id && live(f)).map(fileWithExtras)
+    .sort((a, b) => (b.examDate || b.createdAt).localeCompare(a.examDate || a.createdAt));
+  res.json({ user: { id: u.id, name: u.name, email: u.email }, files });
+});
+app.get('/api/admin/files/:id/content', admin, (req, res) => {
+  const f = liveFile(req.params.id);
+  if (!f) return res.status(404).json({ error: 'not_found' });
+  const download = req.query.download === '1';
+  // العارض يطلب مئات الصور: نسجّل الاطلاع مرة كل 10 دقائق لكل ملف، والتحميل كل مرة
+  if (download || shouldLogView('admin:' + req.user.id + ':' + f.id)) {
+    log(req, req.user.id, download ? 'admin_file_downloaded' : 'admin_file_viewed', { fileId: f.id, title: f.title, ownerId: f.ownerId });
+    save();
+  }
+  sendStoredFile(req, res, f, download);
+});
+
 const trashedFile = req => db.files.find(f => f.id === req.params.id && !live(f));
 // الأدمن يعرض الملف المحذوف قبل أن يقرر
 app.get('/api/admin/trash/files/:id/content', admin, (req, res) => {

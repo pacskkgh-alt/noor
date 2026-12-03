@@ -167,7 +167,7 @@ ar: {
   'adminLogin.docTitle': 'نور | دخول الإدارة', 'adminLogin.title': 'لوحة إدارة نور', 'adminLogin.sub': 'هذه الصفحة مخصصة لمديري المنصة فقط',
   'adminLogin.password': 'كلمة المرور', 'adminLogin.submit': 'دخول آمن', 'adminLogin.demo': 'استخدام حساب الأدمن التجريبي',
   'adminLogin.back': 'العودة إلى الموقع',
-  'terms.title': 'شروط الاستخدام وسياسة الخصوصية', 'terms.updated': 'آخر تحديث: نوفمبر 2026',
+  'terms.title': 'شروط الاستخدام وسياسة الخصوصية', 'terms.updated': 'آخر تحديث: ديسمبر 2026',
   'terms.draft': 'هذا نص مبدئي للنموذج الأولي، ويجب مراجعته من مختص قانوني قبل الإطلاق.',
   'terms.body': `
     <h2>1. عن المنصة</h2><p>نور منصة لحفظ الفحوصات الطبية ومشاركتها. لا تقدم نور تشخيصاً طبياً، والملاحظات التي يكتبها الأطباء هي مسؤولية كاتبها.</p>
@@ -175,7 +175,7 @@ ar: {
     <h2>3. معالجة الملفات</h2><p>لتوفير المساحة نضغط الصور تلقائياً بجودة عالية مع الحفاظ على الأبعاد الأصلية، ونزيل من الصور بيانات الموقع الجغرافي. لا تُضغط صور الأشعة (DICOM) أبداً.</p>
     <h2>4. المشاركة</h2><p>لا يطّلع أحد على ملفاتك إلا من تشاركها معه. لكل مشاركة رابط خاص ورمز دخول ومدة صلاحية، ويمكنك إلغاؤها في أي وقت، ويُسجَّل كل وصول إليها وتستطيع الاطلاع عليه.</p>
     <h2>5. الأطباء</h2><p>نتحقق من رخصة كل طبيب قبل ظهوره للمرضى، ولا يرى الطبيب إلا الفحوصات التي شاركتها معه خلال مدة صلاحيتها.</p>
-    <h2>6. الإدارة</h2><p>يستطيع مديرو المنصة رؤية بيانات الحسابات وسجل النشاط لحماية المنصة، ولا يفتحون محتوى ملفاتك الطبية إلا عند مراجعة ملف محذوف قبل البت فيه.</p>
+    <h2>6. الإدارة</h2><p>يستطيع مديرو المنصة رؤية بيانات الحسابات وسجل النشاط لحماية المنصة. ويحق لإدارة المنصة الاطلاع على الملفات المرفوعة عند الحاجة للدعم الفني أو التحقق من الجودة والسلامة أو لأغراض نظامية، ويُسجَّل كل اطلاع داخلياً.</p>
     <h2>7. الملفات المحذوفة</h2><p>عندما تحذف ملفاً يختفي من حسابك ومن كل روابط المشاركة فوراً، لكنه يُحفظ لدى إدارة المنصة ولا يُمسح نهائياً إلا بقرار منها. وكذلك الحساب المحذوف: تُحفظ ملفاته ويبقى بريده ورقم جواله محجوزين له حتى تقرر الإدارة استرجاعه أو حذفه نهائياً. لطلب الحذف النهائي تواصل مع الإدارة.</p>
     <h2>8. الأمان</h2><p>حافظ على سرية كلمة المرور ورموز المشاركة، وأبلغنا فوراً عند الاشتباه بأي استخدام غير مصرح به لحسابك.</p>`,
 
@@ -240,6 +240,9 @@ ar: {
   'tr.purgeUser': 'سيُمسح حساب {name} وكل ملفاته ({n}) ومشاركاته من الخادم نهائياً. لا يمكن التراجع.',
   'tr.typeWord': 'للتأكيد اكتب كلمة «{word}»', 'tr.word': 'حذف', 'tr.filesN': '{n} ملف', 'tr.stat': 'في سلة المحذوفات: {f} ملف • {u} حساب • {size}',
   'adm.movedToTrash': 'نُقل إلى سلة المحذوفات',
+  'adm.userFiles': 'ملفاته', 'adm.filesOf': 'ملفات {name}', 'adm.noFiles': 'لا توجد ملفات لهذا المستخدم',
+  'adm.filesNote': 'لا يصل للمستخدم إشعار عند اطلاعك على ملفاته، ويُسجَّل كل عرض أو تحميل في سجل النشاط.',
+  'act.admin_file_viewed': 'أدمن اطّلع على ملف', 'act.admin_file_downloaded': 'أدمن حمّل ملفاً',
   'act.file_restored': 'استرجاع ملف', 'act.file_purged': 'حذف ملف نهائياً', 'act.user_restored': 'استرجاع حساب', 'act.user_purged': 'حذف حساب نهائياً',
   'err.account_deleted': 'هذا الحساب موقوف، تواصل مع إدارة المنصة', 'err.owner_deleted': 'حساب صاحب الملف محذوف. استرجع الحساب أولاً',
   'err.maintenance': 'المنصة في صيانة مؤقتة، حاول لاحقاً', 'mt.banner': 'المنصة في صيانة مؤقتة: التسجيل ورفع الملفات والمشاركة متوقفة. حاول لاحقاً.',
@@ -413,7 +416,7 @@ en: {
   'adminLogin.docTitle': 'Noor | Admin sign-in', 'adminLogin.title': 'Noor Admin', 'adminLogin.sub': 'This page is for platform administrators only',
   'adminLogin.password': 'Password', 'adminLogin.submit': 'Secure sign-in', 'adminLogin.demo': 'Use the demo admin account',
   'adminLogin.back': 'Back to the site',
-  'terms.title': 'Terms of Use & Privacy Policy', 'terms.updated': 'Last updated: November 2026',
+  'terms.title': 'Terms of Use & Privacy Policy', 'terms.updated': 'Last updated: December 2026',
   'terms.draft': 'This is a draft for the prototype and must be reviewed by a legal professional before launch.',
   'terms.body': `
     <h2>1. About Noor</h2><p>Noor stores and shares medical records. Noor does not provide medical diagnosis; notes written by doctors are their author’s responsibility.</p>
@@ -421,7 +424,7 @@ en: {
     <h2>3. File processing</h2><p>To save space, images are compressed automatically at high quality while keeping their original dimensions, and location data is removed from photos. DICOM scans are never compressed.</p>
     <h2>4. Sharing</h2><p>Only people you share with can see your files. Each share has a private link, an access code and an expiry date; you can revoke it at any time, and every access is logged for you to review.</p>
     <h2>5. Doctors</h2><p>We verify every doctor’s license before patients can find them. Doctors only see exams you share with them, while the share is active.</p>
-    <h2>6. Administration</h2><p>Platform admins can see account details and activity logs to protect the platform; they do not open your medical files except to review a deleted file before deciding on it.</p>
+    <h2>6. Administration</h2><p>Platform admins can see account details and activity logs to protect the platform. The platform administration may access uploaded files when needed for technical support, quality and safety checks, or legal purposes; every access is recorded internally.</p>
     <h2>7. Deleted files</h2><p>When you delete a file it disappears from your account and from all share links immediately, but it is kept by the platform administration and is only erased permanently by their decision. The same applies to a deleted account: its files are kept and its email and phone number stay reserved until the administration restores or permanently deletes it. To request permanent deletion, contact the administration.</p>
     <h2>8. Security</h2><p>Keep your password and share codes private, and tell us immediately if you suspect unauthorized use of your account.</p>`,
 
@@ -486,6 +489,9 @@ en: {
   'tr.purgeUser': '{name}’s account, all their files ({n}) and shares will be erased from the server. This cannot be undone.',
   'tr.typeWord': 'Type “{word}” to confirm', 'tr.word': 'DELETE', 'tr.filesN': '{n} files', 'tr.stat': 'In trash: {f} files • {u} accounts • {size}',
   'adm.movedToTrash': 'Moved to trash',
+  'adm.userFiles': 'Files', 'adm.filesOf': '{name}’s files', 'adm.noFiles': 'This user has no files',
+  'adm.filesNote': 'The user is not notified when you view their files; every view or download is recorded in the activity log.',
+  'act.admin_file_viewed': 'Admin viewed a file', 'act.admin_file_downloaded': 'Admin downloaded a file',
   'act.file_restored': 'File restored', 'act.file_purged': 'File permanently deleted', 'act.user_restored': 'Account restored', 'act.user_purged': 'Account permanently deleted',
   'err.account_deleted': 'This account is suspended; contact the platform admin', 'err.owner_deleted': 'The owner’s account is deleted. Restore the account first',
   'err.maintenance': 'The platform is under maintenance, try again later', 'mt.banner': 'Maintenance: sign-up, uploads and sharing are paused. Please try again later.',
