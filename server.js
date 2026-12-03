@@ -10,6 +10,8 @@ const otp = require('./lib/otp');
 const studies = require('./lib/studies');
 
 const { db, save, uid, UPLOADS } = store;
+// خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
+process.on('unhandledRejection', e => console.error('unhandledRejection:', e));
 const compression = require('compression');
 const app = express();
 app.use(compression({ filter: (req, res) => !/^\/api\/(files|s)\//.test(req.path) && compression.filter(req, res) }));
@@ -84,7 +86,7 @@ function sendStudy(req, res, f, download) {
       s.slices.forEach((x, i) => entries.push({ name: `${safeName(f.title)}/${dir}/${String(i + 1).padStart(Math.max(4, pad), '0')}.dcm`, path: storedPath(x.n) }));
     });
     (f.attachments || []).forEach(a => entries.push({ name: `${safeName(f.title)}/${safeName(a.originalName)}`, path: storedPath(a.storedName) }));
-    return media.sendZip(res, entries, safeName(f.title) + '.zip');
+    return media.sendZip(res, entries, safeName(f.title) + '.zip').catch(e => { console.error('zip error', e.message); res.destroy(); });
   }
   const s = f.series[Math.min(Math.max(parseInt(req.query.series, 10) || 0, 0), f.series.length - 1)];
   if (!s) return res.status(404).json({ error: 'not_found' });
