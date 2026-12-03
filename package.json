@@ -4,7 +4,7 @@
   "description": "منصة نور لرفع الفحوصات الطبية ومشاركتها",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --max-old-space-size=320 server.js",
     "reset": "rm -rf data",
     "build": "vite build --config vite.config.mjs",
     "postinstall": "npm run build"

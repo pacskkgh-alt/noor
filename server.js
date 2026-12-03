@@ -1009,7 +1009,7 @@ if (studies.migrate(db, n => media.readDicomMeta(storedPath(n)))) { save(); cons
 // حماية من حلقة توقف: فيديو تسبب في إسقاط الخادم أثناء ضغطه لا يُعاد ضغطه أكثر من مرتين
 db.files.filter(f => f.processing).forEach(f => {
   f.videoTries = (f.videoTries || 0) + 1;
-  if (f.videoTries > 2) { f.processing = false; console.warn('video compression skipped after repeated restarts:', f.id); }
+  if (!media.hasFfmpeg || f.videoTries > 2) { f.processing = false; console.warn('video compression skipped after repeated restarts:', f.id); }
 });
 store.writeNow ? store.writeNow() : save();
 db.files.filter(f => f.processing).forEach(f => enqueueVideo(f.id));
