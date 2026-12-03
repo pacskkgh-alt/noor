@@ -146,8 +146,9 @@ ar: {
   'err.file_too_large': 'حجم الملف أكبر من المسموح', 'err.upload_error': 'فشل رفع الملف', 'err.unauthorized': 'يرجى تسجيل الدخول',
   'err.forbidden': 'ليست لديك صلاحية', 'err.locked': 'تم قفل الرابط', 'err.wrong_pin': 'رمز غير صحيح',
 
-  'land.f1d': 'ملفات PDF والصور وأشعة DICOM والفيديو، تُضغط تلقائياً دون التأثير على جودتها.',
-  'up.types': 'PDF، JPG، PNG، أشعة DICOM، MP4، MOV، بحد أقصى 500MB للملف. تُضغط الصور والفيديو تلقائياً مع الحفاظ على الجودة.',
+  'land.f1d': 'ملفات PDF والصور وأشعة DICOM، تُضغط الصور تلقائياً دون التأثير على جودتها.',
+  'up.types': 'PDF، JPG، PNG، أشعة DICOM، بحد أقصى 500MB للملف. تُضغط الصور تلقائياً مع الحفاظ على الجودة. رفع الفيديو غير متاح حالياً.',
+  'up.videoBlocked': 'رفع الفيديو غير متاح حالياً، لم يُرفع هذا الملف',
   'up.folder': 'رفع مجلد أشعة كامل', 'up.folderSub': 'مثل محتوى قرص الأشعة من المستشفى (CT / MRI)',
   'up.review': 'راجع الملفات قبل الرفع', 'up.reviewCount': '{n} عنصر جاهز للرفع',
   'up.terms': 'أوافق على {link} وأقرّ بأن هذه الملفات تخصني أو مخوَّل برفعها.', 'up.termsLink': 'شروط الاستخدام وسياسة الخصوصية',
@@ -171,7 +172,7 @@ ar: {
   'terms.body': `
     <h2>1. عن المنصة</h2><p>نور منصة لحفظ الفحوصات الطبية ومشاركتها. لا تقدم نور تشخيصاً طبياً، والملاحظات التي يكتبها الأطباء هي مسؤولية كاتبها.</p>
     <h2>2. ملفاتك ملكك</h2><p>تبقى ملكية جميع الملفات التي ترفعها لك. ارفع فقط الملفات التي تخصك أو المخوَّل برفعها، وتستطيع حذفها في أي وقت.</p>
-    <h2>3. معالجة الملفات</h2><p>لتوفير المساحة نضغط الصور والفيديو تلقائياً بجودة عالية مع الحفاظ على الأبعاد الأصلية، ونزيل من الصور بيانات الموقع الجغرافي. لا تُضغط صور الأشعة (DICOM) أبداً.</p>
+    <h2>3. معالجة الملفات</h2><p>لتوفير المساحة نضغط الصور تلقائياً بجودة عالية مع الحفاظ على الأبعاد الأصلية، ونزيل من الصور بيانات الموقع الجغرافي. لا تُضغط صور الأشعة (DICOM) أبداً.</p>
     <h2>4. المشاركة</h2><p>لا يطّلع أحد على ملفاتك إلا من تشاركها معه. لكل مشاركة رابط خاص ورمز دخول ومدة صلاحية، ويمكنك إلغاؤها في أي وقت، ويُسجَّل كل وصول إليها وتستطيع الاطلاع عليه.</p>
     <h2>5. الأطباء</h2><p>نتحقق من رخصة كل طبيب قبل ظهوره للمرضى، ولا يرى الطبيب إلا الفحوصات التي شاركتها معه خلال مدة صلاحيتها.</p>
     <h2>6. الإدارة</h2><p>يستطيع مديرو المنصة رؤية بيانات الحسابات وسجل النشاط لحماية المنصة، ولا يفتحون محتوى ملفاتك الطبية إلا عند مراجعة ملف محذوف قبل البت فيه.</p>
@@ -391,8 +392,9 @@ en: {
   'err.file_too_large': 'File is too large', 'err.upload_error': 'Upload failed', 'err.unauthorized': 'Please sign in',
   'err.forbidden': 'You don’t have permission', 'err.locked': 'Link locked', 'err.wrong_pin': 'Wrong code',
 
-  'land.f1d': 'PDFs, images, DICOM scans and video, compressed automatically without losing quality.',
-  'up.types': 'PDF, JPG, PNG, DICOM scans, MP4, MOV, up to 500MB per file. Images and video are compressed automatically without losing quality.',
+  'land.f1d': 'PDFs, images and DICOM scans; images are compressed automatically without losing quality.',
+  'up.types': 'PDF, JPG, PNG, DICOM scans, up to 500MB per file. Images are compressed automatically without losing quality. Video upload is currently unavailable.',
+  'up.videoBlocked': 'Video upload is currently unavailable; this file was not uploaded',
   'up.folder': 'Upload a full scan folder', 'up.folderSub': 'e.g. the contents of a hospital imaging CD (CT / MRI)',
   'up.review': 'Review before uploading', 'up.reviewCount': '{n} item(s) ready',
   'up.terms': 'I agree to the {link} and confirm these files are mine or I’m authorized to upload them.', 'up.termsLink': 'Terms of Use and Privacy Policy',
@@ -416,7 +418,7 @@ en: {
   'terms.body': `
     <h2>1. About Noor</h2><p>Noor stores and shares medical records. Noor does not provide medical diagnosis; notes written by doctors are their author’s responsibility.</p>
     <h2>2. Your files are yours</h2><p>You keep ownership of everything you upload. Only upload files that are yours or that you’re authorized to upload, and you can delete them at any time.</p>
-    <h2>3. File processing</h2><p>To save space, images and videos are compressed automatically at high quality while keeping their original dimensions, and location data is removed from photos. DICOM scans are never compressed.</p>
+    <h2>3. File processing</h2><p>To save space, images are compressed automatically at high quality while keeping their original dimensions, and location data is removed from photos. DICOM scans are never compressed.</p>
     <h2>4. Sharing</h2><p>Only people you share with can see your files. Each share has a private link, an access code and an expiry date; you can revoke it at any time, and every access is logged for you to review.</p>
     <h2>5. Doctors</h2><p>We verify every doctor’s license before patients can find them. Doctors only see exams you share with them, while the share is active.</p>
     <h2>6. Administration</h2><p>Platform admins can see account details and activity logs to protect the platform; they do not open your medical files except to review a deleted file before deciding on it.</p>

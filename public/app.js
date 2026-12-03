@@ -945,7 +945,9 @@ async function openUploadModal(onDone) {
         if (kind === 'pdf' && !manual) { st.attachments.push(f); st.size += f.size; } else st.ignored++;
         continue;
       }
-      const it = { id: ++seq, kind, files: [f], name: f.name, size: f.size, state: kind ? 'ready' : 'skip', note: kind ? '' : t('up.unsupported') };
+      // رفع الفيديو غير متاح: يظهر الملف مع رسالة واضحة ولا يُرفع
+      const blocked = kind === 'video' && !state.allowVideo;
+      const it = { id: ++seq, kind, files: [f], name: f.name, size: f.size, state: kind && !blocked ? 'ready' : 'skip', note: blocked ? t('up.videoBlocked') : kind ? '' : t('up.unsupported') };
       if (kind === 'image' || kind === 'video') { it.url = URL.createObjectURL(f); urls.push(it.url); }
       items.push(it);
     }
@@ -1960,7 +1962,7 @@ async function renderSharePage(token) {
 (async () => {
   try {
     const me = await api('/api/auth/me');
-    state.user = me.user; state.demo = !!me.demo;
+    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo;
     // قفل الأمان: شريط ظاهر للجميع عندما تكون المنصة في وضع الصيانة
     if (me.maintenance) {
       const bar = document.createElement('div');

@@ -117,6 +117,8 @@ const live = f => f && !f.deletedAt;
 const liveFile = id => { const f = db.files.find(x => x.id === id); return live(f) ? f : null; };
 
 // قفل الأمان: على Render بدون قرص دائم لا نقبل بيانات جديدة (ستُمسح مع أول تحديث)
+// رفع الفيديو متوقف (يستهلك ذاكرة ومساحة كبيرة). يُعاد تفعيله بـ NOOR_ALLOW_VIDEO=1
+const ALLOW_VIDEO = process.env.NOOR_ALLOW_VIDEO === '1';
 const MAINTENANCE = !!process.env.RENDER && !store.PERSISTENT && process.env.NOOR_ALLOW_TEMP !== '1';
 if (MAINTENANCE) console.warn('🔒 وضع الصيانة: التسجيل والرفع والمشاركة متوقفة حتى يُربط القرص الدائم.');
 
@@ -414,7 +416,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO }));
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO }));
 
 app.patch('/api/auth/me', auth(), (req, res) => {
   const { name, currentPassword, newPassword } = req.body || {};
@@ -468,6 +470,7 @@ app.post('/api/files', auth('patient'), upload.fields([{ name: 'files', maxCount
     for (const f of uploaded) {
       const kind = media.detectKind(f.path, f.originalname);
       if (!kind) { unlinkQuiet(f.path); skipped.push({ name: f.originalname, reason: 'unsupported' }); continue; }
+      if (kind === 'video' && !ALLOW_VIDEO) { unlinkQuiet(f.path); skipped.push({ name: f.originalname, reason: 'video_blocked' }); continue; }
       if (kind === 'dicom') {
         const meta = media.readDicomMeta(f.path);
         if (!meta) { unlinkQuiet(f.path); skipped.push({ name: f.originalname, reason: 'not_image' }); continue; }

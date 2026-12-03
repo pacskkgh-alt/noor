@@ -21,10 +21,17 @@ export default function Upload() {
   const [terms, setTerms] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ files: number; skipped: number } | null>(null);
+  const [result, setResult] = useState<{ files: number; skipped: number; video?: boolean } | null>(null);
   const needTerms = !user?.termsAcceptedAt;
   const set = (k: keyof typeof form) => (v: string) => setForm(p => ({ ...p, [k]: v }));
-  const add = (list: Picked[]) => setItems(p => [...p, ...list.filter(x => !p.some(y => y.uri === x.uri))]);
+  // رفع الفيديو غير متاح: نستبعده مع رسالة واضحة
+  const isVideo = (x: Picked) => x.type.startsWith('video') || /\.(mp4|mov|m4v|webm|avi|mkv|3gp)$/i.test(x.name);
+  const add = (list: Picked[]) => {
+    if (list.some(isVideo)) setErr(t('up.videoBlocked'));
+    else setErr('');
+    const ok = list.filter(x => !isVideo(x));
+    setItems(p => [...p, ...ok.filter(x => !p.some(y => y.uri === x.uri))]);
+  };
 
   const fromCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -33,7 +40,7 @@ export default function Upload() {
     if (!r.canceled) add(r.assets.map((a, i) => ({ uri: a.uri, name: a.fileName || `photo-${Date.now()}-${i}.jpg`, type: a.mimeType || 'image/jpeg', size: a.fileSize, file: (a as any).file })));
   };
   const fromPhotos = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, quality: 1 });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 1 });
     if (!r.canceled) add(r.assets.map((a, i) => ({ uri: a.uri, name: a.fileName || `media-${Date.now()}-${i}`, type: a.mimeType || (a.type === 'video' ? 'video/mp4' : 'image/jpeg'), size: a.fileSize, file: (a as any).file })));
   };
   const fromFiles = async () => {
@@ -57,7 +64,7 @@ export default function Upload() {
       fd.append('attachPdfToStudy', '1');
       const r = await api<{ files: unknown[]; skipped: unknown[] }>('/api/files', { body: fd });
       if (needTerms) refresh();
-      setResult({ files: r.files.length, skipped: r.skipped.length });
+      setResult({ files: r.files.length, skipped: r.skipped.length, video: (r.skipped as { reason?: string }[]).some(x => x.reason === 'video_blocked') });
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
 
@@ -70,6 +77,7 @@ export default function Upload() {
           </View>
           <T w="black" size={22} color={C.navy} center>{t('up.done')}</T>
           {result.skipped ? <T color={C.amber} center>{t('up.skipped', { n: result.skipped })}</T> : null}
+          {result.video ? <T color={C.amber} center>{t('up.videoBlocked')}</T> : null}
           <Button title={t('close')} onPress={() => router.back()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
         </View>
       </Screen>
