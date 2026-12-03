@@ -1006,5 +1006,12 @@ if (studies.migrate(db, n => media.readDicomMeta(storedPath(n)))) { save(); cons
   if (moved) { save(); console.log(`تم نقل ${moved} صورة أشعة كانت مسجّلة كملفات عادية إلى دراساتها.`); }
 }
 // إكمال ضغط الفيديوهات التي توقفت بسبب إعادة تشغيل الخادم
+// حماية من حلقة توقف: فيديو تسبب في إسقاط الخادم أثناء ضغطه لا يُعاد ضغطه أكثر من مرتين
+db.files.filter(f => f.processing).forEach(f => {
+  f.videoTries = (f.videoTries || 0) + 1;
+  if (f.videoTries > 2) { f.processing = false; console.warn('video compression skipped after repeated restarts:', f.id); }
+});
+store.writeNow ? store.writeNow() : save();
 db.files.filter(f => f.processing).forEach(f => enqueueVideo(f.id));
+console.log(`عدد الملفات: ${db.files.length}، الذاكرة المستخدمة: ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
 app.listen(PORT, () => console.log(`✨ منصة نور تعمل على http://localhost:${PORT}`));
