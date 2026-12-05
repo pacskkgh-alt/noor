@@ -665,3 +665,15 @@ blockquote { margin: 0 0 12px; background: var(--gold-l); border-inline-start: 3
 body.embedded { background: #0B1620; }
 body.embedded .modal-backdrop { padding: 0; background: #0B1620; }
 body.embedded .modal-viewer { max-width: none; width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
+
+/* ===== بطاقة تكلفة Cloudflare ===== */
+.cost-card { display: grid; gap: 10px; margin-bottom: 18px; }
+.cost-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.cost-row > div { display: flex; flex-direction: column; min-width: 0; }
+.cost-row small { overflow-wrap: anywhere; }
+.cost-row > span { font-weight: 800; color: var(--navy); white-space: nowrap; direction: ltr; }
+.cost-total { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cost-total > div { background: var(--teal-xl); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.cost-total b { font-size: 22px; color: var(--teal-d); direction: ltr; text-align: start; }
+.cost-total span { font-size: 13px; color: var(--muted); }
+@media (max-width: 640px) { .cost-total { grid-template-columns: 1fr; } }

@@ -9,6 +9,7 @@ const media = require('./lib/media');
 const otp = require('./lib/otp');
 const studies = require('./lib/studies');
 const blob = require('./lib/blob');
+const cost = require('./lib/cost');
 
 const { db, save, uid, UPLOADS } = store;
 // خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
@@ -758,7 +759,13 @@ app.get('/api/doctor/inbox', auth('doctor'), (req, res) => {
 const admin = auth('admin');
 
 function diskInfo() {
-  if (blob.enabled) return { provider: 'r2' };
+  if (blob.enabled) {
+    // تقدير تكلفة Cloudflare: حجم الملفات في R2 (مع سلة المحذوفات) وساعات تشغيل الحاوية هذا الشهر
+    const storageBytes = db.files.reduce((a, f) => a + (f.size || 0), 0)
+      + db.users.reduce((a, u) => a + (u.doctor?.licenseFile?.size || 0), 0);
+    if (usageTracker) usageTracker.flush();
+    return { provider: 'r2', cost: cost.estimate({ storageBytes, usage: db.usage, instance: process.env.NOOR_INSTANCE || 'basic' }) };
+  }
   try {
     const st = fs.statfsSync(store.DATA);
     return { total: st.blocks * st.bsize, free: st.bavail * st.bsize };
@@ -868,6 +875,7 @@ app.get('/api/admin/export/file/:name', admin, (req, res) => {
 
 // الخادم الجديد: يسحب كل البيانات والملفات من الخادم القديم إلى R2
 const importJob = { state: 'idle' };
+let usageTracker = null;
 app.get('/api/admin/import/status', admin, (req, res) => res.json(importJob));
 app.post('/api/admin/import', admin, async (req, res) => {
   if (importJob.state === 'running') return res.status(409).json({ error: 'import_running' });
@@ -1130,6 +1138,9 @@ store.writeNow ? store.writeNow() : save();
 db.files.filter(f => f.processing).forEach(f => enqueueVideo(f.id));
 console.log(`عدد الملفات: ${db.files.length}، الذاكرة المستخدمة: ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
 app.listen(PORT, () => console.log(`✨ منصة نور تعمل على http://localhost:${PORT}`));
+// على Cloudflare: تسجيل ساعات تشغيل الحاوية لتقدير التكلفة
+usageTracker = blob.enabled ? cost.startUsageTracking(db, save) : null;
+if (usageTracker) store.exitHooks.push(() => usageTracker.flush());
 // على Cloudflare: الملفات الجديدة تُنسخ إلى R2 ثم تُحذف من القرص المؤقت للحاوية
 blob.startSweeper(UPLOADS, () => new Set([
   ...db.files.flatMap(f => studies.storedNamesOf(f)),

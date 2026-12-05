@@ -3,8 +3,10 @@
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 const PORT = 8080;
-// تنام الحاوية بعد ساعتين بلا زيارات، وتعود تلقائياً مع أول زيارة (بضع ثوانٍ)
-const IDLE_MS = 2 * 60 * 60 * 1000;
+// تنام الحاوية بعد 20 دقيقة بلا زيارات (تقليل التكلفة)، وتعود تلقائياً مع أول زيارة (بضع ثوانٍ)
+const IDLE_MS = 20 * 60 * 1000;
+// حجم الحاوية: basic = ذاكرة 1GB وقرص 4GB (يمكن تغييره بمتغير INSTANCE_TYPE)
+const DEFAULT_INSTANCE = 'basic';
 const ALLOWED = /^(uploads|data|backups)\//;
 
 // بوابة R2: قراءة (مع Range) وكتابة وحذف
@@ -77,6 +79,7 @@ export class NoorContainer extends DurableObject {
       NOOR_ADMIN_PASSWORD: this.env.NOOR_ADMIN_PASSWORD || '',
       AUTHENTICA_API_KEY: this.env.AUTHENTICA_API_KEY || '',
       NOOR_ALLOW_VIDEO: this.env.NOOR_ALLOW_VIDEO || '',
+      NOOR_INSTANCE: this.env.INSTANCE_TYPE || DEFAULT_INSTANCE,
     };
     // بصمة الإعدادات: إذا تغيّرت الأسرار أو نسخة البرنامج نعيد تشغيل الحاوية لتقرأ الجديد
     const raw = new TextEncoder().encode(JSON.stringify([env, c.images?.base ?? null]));
@@ -91,7 +94,7 @@ export class NoorContainer extends DurableObject {
       await c.interceptOutboundHttp('noor.r2', this.ctx.exports.R2Gateway({ props: {} }));
       c.start({
         image: c.images.base,
-        instance: this.env.INSTANCE_TYPE || 'standard-1',
+        instance: env.NOOR_INSTANCE,
         enableInternet: true, // لرسائل التحقق عبر Authentica
         env,
       });

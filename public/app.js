@@ -1529,6 +1529,7 @@ async function viewAdminOverview(el) {
         <div class="stat"><span class="stat-ic">${icon(ic)}</span><div><b>${v}</b><span>${t(k)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`).join('')}
     </div>
     ${storageCard(s)}
+    ${s.storageInfo && s.storageInfo.cost ? costCard(s.storageInfo.cost) : ''}
     ${s.storageInfo && s.storageInfo.provider === 'r2' ? importCard() : ''}
     ${s.trash && (s.trash.files || s.trash.users) ? `<button class="alert-banner subtle-banner" data-go="/trash">${icon('trash')} ${t('tr.stat', { f: s.trash.files, u: s.trash.users, size: fmtSize(s.trash.size) })} <span>←</span></button>` : ''}
     <div class="grid-2 cards-2">
@@ -1549,6 +1550,24 @@ async function viewAdminOverview(el) {
         <div class="kind-tags">${['pdf', 'image', 'dicom', 'video'].map(k => `<span class="tag">${icon(kindIcon(k))} ${t('kind.' + k)}: <b>${s.byKind[k] || 0}</b></span>`).join('')}</div>
       </div>
     </div>`;
+}
+
+// تكلفة Cloudflare التقديرية لهذا الشهر
+function costCard(c) {
+  const usd = n => '$' + Number(n).toFixed(2);
+  const row = (label, sub, value) => `<div class="cost-row"><div><b>${label}</b><small class="muted">${sub}</small></div><span>${value}</span></div>`;
+  return `<div class="card cost-card">
+    <div class="storage-head"><span class="stat-ic">${icon('chart')}</span>
+      <div><b>${t('cost.title')}</b><small class="muted">${t('cost.sub', { month: c.month })}</small></div></div>
+    ${row(t('cost.plan'), t('cost.planSub'), usd(c.plan))}
+    ${row(t('cost.storage'), t('cost.storageSub', { gb: c.storageGb, free: c.freeStorageGb }), usd(c.storageCost))}
+    ${row(t('cost.container'), t('cost.containerSub', { hours: c.hours, free: c.freeHours, mem: c.memGb, starts: c.starts }), usd(c.containerSoFar))}
+    <div class="cost-total">
+      <div><span>${t('cost.soFar')}</span><b>${usd(c.totalSoFar)}</b></div>
+      <div><span>${t('cost.projected', { hours: c.projectedHours })}</span><b>${usd(c.totalProjected)}</b></div>
+    </div>
+    <p class="muted small">${t('cost.note')} <a href="https://dash.cloudflare.com/?to=/:account/billing" target="_blank" rel="noopener">${t('cost.billing')}</a></p>
+  </div>`;
 }
 
 // نقل البيانات من الخادم القديم (يظهر فقط على Cloudflare)

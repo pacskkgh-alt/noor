@@ -9,4 +9,4 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ENV PORT=8080 NOOR_STORAGE=r2 NOOR_R2_URL=http://noor.r2 NOOR_DATA=/data
 EXPOSE 8080
-CMD ["node", "--max-old-space-size=3072", "boot.js"]
+CMD ["node", "--max-old-space-size=640", "boot.js"]
