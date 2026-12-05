@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 export const API_URL: string =
   process.env.EXPO_PUBLIC_API_URL ||
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
-  'https://noor-yzbg.onrender.com';
+  'https://noorpacs.com';
 
 const TOKEN_KEY = 'noor_token';
 let token: string | null = null;

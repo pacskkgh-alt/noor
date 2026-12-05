@@ -28,7 +28,7 @@ npx expo start --tunnel
    - **آيفون:** امسحه بكاميرا الجوال.
    - **أندرويد:** امسحه من داخل تطبيق Expo Go.
 
-التطبيق يتصل افتراضياً بالخادم الحقيقي `https://noor-yzbg.onrender.com`. للتجربة على خادم محلي:
+التطبيق يتصل افتراضياً بالخادم الحقيقي `https://noorpacs.com`. للتجربة على خادم محلي:
 
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.1.10:3000 npx expo start
