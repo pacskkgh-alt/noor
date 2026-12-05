@@ -70,21 +70,32 @@ export class NoorContainer extends DurableObject {
 
   async start() {
     const c = this.ctx.container;
+    const env = {
+      NOOR_STORAGE: 'r2',
+      NOOR_R2_URL: 'http://noor.r2',
+      NOOR_DEMO: '0',
+      NOOR_ADMIN_PASSWORD: this.env.NOOR_ADMIN_PASSWORD || '',
+      AUTHENTICA_API_KEY: this.env.AUTHENTICA_API_KEY || '',
+      NOOR_ALLOW_VIDEO: this.env.NOOR_ALLOW_VIDEO || '',
+    };
+    // بصمة الإعدادات: إذا تغيّرت الأسرار أو نسخة البرنامج نعيد تشغيل الحاوية لتقرأ الجديد
+    const raw = new TextEncoder().encode(JSON.stringify([env, c.images?.base ?? null]));
+    const sig = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (c.running && (await this.ctx.storage.get('sig')) !== sig) {
+      // إيقاف هادئ: الخادم يحفظ قاعدة البيانات في R2 عند SIGTERM
+      c.signal(15);
+      await Promise.race([c.monitor().catch(() => {}), scheduler.wait(20000)]);
+      if (c.running) await c.destroy('config changed');
+    }
     if (!c.running) {
       await c.interceptOutboundHttp('noor.r2', this.ctx.exports.R2Gateway({ props: {} }));
       c.start({
         image: c.images.base,
         instance: this.env.INSTANCE_TYPE || 'standard-1',
         enableInternet: true, // لرسائل التحقق عبر Authentica
-        env: {
-          NOOR_STORAGE: 'r2',
-          NOOR_R2_URL: 'http://noor.r2',
-          NOOR_DEMO: '0',
-          NOOR_ADMIN_PASSWORD: this.env.NOOR_ADMIN_PASSWORD || '',
-          AUTHENTICA_API_KEY: this.env.AUTHENTICA_API_KEY || '',
-          NOOR_ALLOW_VIDEO: this.env.NOOR_ALLOW_VIDEO || '',
-        },
+        env,
       });
+      await this.ctx.storage.put('sig', sig);
       this.ctx.waitUntil(c.monitor().catch(e => console.error('container exited', e)));
     }
     await c.setInactivityTimeout(IDLE_MS);
