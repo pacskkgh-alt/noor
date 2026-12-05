@@ -80,9 +80,6 @@ npm start
 - `Dockerfile`: حاوية الخادم. `boot.js` ينزّل قاعدة البيانات ومفتاح التوقيع من R2 عند كل تشغيل.
 - `cloudflare/`: الـ Worker وإعدادات Wrangler. يوجّه الطلبات إلى حاوية واحدة، ويعطيها وصولاً إلى R2 عبر `http://noor.r2` بدون مفاتيح.
 - الملفات الجديدة تُنسخ إلى R2 تلقائياً، وقاعدة البيانات تُرفع بعد كل حفظ، مع نسخة احتياطية يومية في `backups/`.
-- النشر تلقائي عبر GitHub Actions (`.github/workflows/cloudflare.yml`) بعد إضافة الأسرار:
-  - `CLOUDFLARE_API_TOKEN`
-  - `CLOUDFLARE_ACCOUNT_ID`
-  - `NOOR_ADMIN_PASSWORD`
-  - `AUTHENTICA_API_KEY`
+- النشر تلقائي عبر **Workers Builds** في Cloudflare: المستودع مربوط بالـ Worker، والمجلد الجذر `cloudflare`، وأمر النشر `npx wrangler deploy`.
+- أسرار الـ Worker تُضاف من لوحة Cloudflare (Settings ← Variables and Secrets): `NOOR_ADMIN_PASSWORD` و`AUTHENTICA_API_KEY`.
 - **نقل البيانات من Render:** لوحة الأدمن على Cloudflare ← «نقل البيانات من الخادم القديم».
