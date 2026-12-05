@@ -8,6 +8,7 @@ const store = require('./lib/store');
 const media = require('./lib/media');
 const otp = require('./lib/otp');
 const studies = require('./lib/studies');
+const blob = require('./lib/blob');
 
 const { db, save, uid, UPLOADS } = store;
 // خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
@@ -19,6 +20,8 @@ const PORT = process.env.PORT || 3000;
 const SESSION_DAYS = 7;
 
 app.set('trust proxy', true);
+// فحص جاهزية الخادم (تستخدمه Cloudflare قبل توجيه الطلبات)
+app.get('/health', (req, res) => res.json({ ok: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
   if (MAINTENANCE && req.method === 'POST' && /^\/api\/(auth\/register|files$|shares$)/.test(req.path)) {
@@ -83,9 +86,9 @@ function sendStudy(req, res, f, download) {
     f.series.forEach((s, k) => {
       const dir = `${String(Number.isFinite(s.number) ? s.number : k + 1).padStart(2, '0')} ${safeName(s.description || s.modality || 'series')}`;
       const pad = String(s.slices.length).length;
-      s.slices.forEach((x, i) => entries.push({ name: `${safeName(f.title)}/${dir}/${String(i + 1).padStart(Math.max(4, pad), '0')}.dcm`, path: storedPath(x.n) }));
+      s.slices.forEach((x, i) => entries.push({ name: `${safeName(f.title)}/${dir}/${String(i + 1).padStart(Math.max(4, pad), '0')}.dcm`, read: () => blob.readUpload(UPLOADS, x.n) }));
     });
-    (f.attachments || []).forEach(a => entries.push({ name: `${safeName(f.title)}/${safeName(a.originalName)}`, path: storedPath(a.storedName) }));
+    (f.attachments || []).forEach(a => entries.push({ name: `${safeName(f.title)}/${safeName(a.originalName)}`, read: () => blob.readUpload(UPLOADS, a.storedName) }));
     return media.sendZip(res, entries, safeName(f.title) + '.zip').catch(e => { console.error('zip error', e.message); res.destroy(); });
   }
   const s = f.series[Math.min(Math.max(parseInt(req.query.series, 10) || 0, 0), f.series.length - 1)];
@@ -102,14 +105,23 @@ function shouldLogView(key) {
   return true;
 }
 function sendPath(res, p, type, name, download) {
-  if (!fs.existsSync(p)) return res.status(404).json({ error: 'not_found' });
+  const exists = fs.existsSync(p);
+  if (!exists && !blob.enabled) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
-  res.sendFile(p, { headers: { 'Content-Type': type } });
+  if (exists) return res.sendFile(p, { headers: { 'Content-Type': type } });
+  // على Cloudflare: الملف في R2
+  res.setHeader('Content-Type', type);
+  blob.pipeTo(res, path.basename(p), res.req.headers)
+    .then(found => { if (!found && !res.headersSent) { res.removeHeader('Content-Disposition'); res.status(404).json({ error: 'not_found' }); } })
+    .catch(() => { if (!res.headersSent) res.status(502).json({ error: 'server_error' }); else res.destroy(); });
 }
 function removeFileFromDisk(file) {
-  for (const n of studies.storedNamesOf(file)) { try { fs.unlinkSync(storedPath(n)); } catch {} }
+  for (const n of studies.storedNamesOf(file)) {
+    try { fs.unlinkSync(storedPath(n)); } catch {}
+    if (blob.enabled) blob.remove(blob.keyOf(n));
+  }
 }
 function unlinkQuiet(p) { try { fs.unlinkSync(p); } catch {} }
 // الحذف بقرار الأدمن: ما يحذفه المستخدم يُخفى فقط (سلة المحذوفات) ولا يُمسح إلا بقرار الأدمن
@@ -746,6 +758,7 @@ app.get('/api/doctor/inbox', auth('doctor'), (req, res) => {
 const admin = auth('admin');
 
 function diskInfo() {
+  if (blob.enabled) return { provider: 'r2' };
   try {
     const st = fs.statfsSync(store.DATA);
     return { total: st.blocks * st.bsize, free: st.bavail * st.bsize };
@@ -840,6 +853,84 @@ app.get('/api/admin/trash', admin, (req, res) => {
   users.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   res.json({ files, users });
 });
+// ---------- نقل البيانات بين الخوادم (من Render إلى Cloudflare) ----------
+// الخادم القديم: قائمة كاملة بالبيانات وأسماء الملفات، وتنزيل كل ملف (للأدمن فقط)
+app.get('/api/admin/export/manifest', admin, (req, res) => {
+  const names = new Set([...db.files.flatMap(f => studies.storedNamesOf(f)), ...db.users.map(u => u.doctor?.licenseFile?.storedName).filter(Boolean)]);
+  log(req, req.user.id, 'data_exported', { files: names.size });
+  res.json({ version: 1, db, secret: store.SECRET, since: store.DATA_SINCE, files: [...names] });
+});
+app.get('/api/admin/export/file/:name', admin, (req, res) => {
+  const name = req.params.name;
+  if (!/^[\w.-]+$/.test(name)) return res.status(400).json({ error: 'not_found' });
+  sendPath(res, storedPath(name), 'application/octet-stream', name, true);
+});
+
+// الخادم الجديد: يسحب كل البيانات والملفات من الخادم القديم إلى R2
+const importJob = { state: 'idle' };
+app.get('/api/admin/import/status', admin, (req, res) => res.json(importJob));
+app.post('/api/admin/import', admin, async (req, res) => {
+  if (importJob.state === 'running') return res.status(409).json({ error: 'import_running' });
+  const source = String(req.body?.sourceUrl || '').trim().replace(/\/$/, '');
+  const { email, password } = req.body || {};
+  if (!/^https?:\/\/[\w.-]+(:\d+)?$/.test(source) || !email || !password) return res.status(400).json({ error: 'missing_fields' });
+  // حماية: لا نستبدل بيانات حقيقية على الخادم الجديد إلا بتأكيد صريح
+  const realUsers = db.users.filter(u => u.role !== 'admin' && !u.demo).length;
+  if (realUsers && req.body.force !== true) return res.status(409).json({ error: 'import_has_data', users: realUsers });
+  let token, manifest;
+  try {
+    const r = await fetch(source + '/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-noor-client': 'app' }, body: JSON.stringify({ email, password }) });
+    token = r.headers.get('x-noor-token');
+    if (!r.ok || !token) return res.status(401).json({ error: 'import_login_failed' });
+    const m = await fetch(source + '/api/admin/export/manifest', { headers: { authorization: 'Bearer ' + token } });
+    if (!m.ok) return res.status(502).json({ error: 'import_source_error' });
+    manifest = await m.json();
+  } catch { return res.status(502).json({ error: 'import_source_error' }); }
+  Object.assign(importJob, { state: 'running', total: manifest.files.length, done: 0, bytes: 0, failed: [], startedAt: new Date().toISOString(), finishedAt: null, users: manifest.db.users.length, records: manifest.db.files.length });
+  log(req, req.user.id, 'data_import_started', { target: source, files: manifest.files.length });
+  save();
+  res.json(importJob);
+
+  (async () => {
+    const queue = [...manifest.files];
+    const worker = async () => {
+      while (queue.length) {
+        const name = queue.shift();
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+          try {
+            const r = await fetch(source + '/api/admin/export/file/' + encodeURIComponent(name), { headers: { authorization: 'Bearer ' + token } });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (blob.enabled) ok = await blob.putBuffer(blob.keyOf(name), buf);
+            else { fs.writeFileSync(storedPath(name), buf); ok = true; }
+            if (ok) importJob.bytes += buf.length;
+          } catch (e) { if (attempt === 2) console.error('import file failed', name, e.message); }
+        }
+        if (!ok) importJob.failed.push(name);
+        importJob.done++;
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    // استبدال قاعدة البيانات ومفتاح التوقيع (روابط المشاركة القديمة تبقى صالحة)
+    for (const k of Object.keys(db)) delete db[k];
+    Object.assign(db, manifest.db);
+    fs.writeFileSync(path.join(store.DATA, 'secret.key'), manifest.secret);
+    fs.writeFileSync(path.join(store.DATA, 'created-at.txt'), manifest.since);
+    if (blob.enabled) {
+      await blob.putBuffer('data/secret.key', Buffer.from(manifest.secret));
+      await blob.putBuffer('data/created-at.txt', Buffer.from(manifest.since));
+    }
+    log({ ip: req.ip }, null, 'data_import_finished', { target: source, files: importJob.done, failed: importJob.failed.length });
+    store.writeNow();
+    await store.flushRemote(60000);
+    Object.assign(importJob, { state: importJob.failed.length ? 'done_with_errors' : 'done', finishedAt: new Date().toISOString() });
+    console.log(`✅ اكتمل نقل البيانات: ${importJob.done} ملف، فشل ${importJob.failed.length}. إعادة التشغيل لتحميل المفتاح الجديد…`);
+    // إعادة تشغيل الخادم ليقرأ مفتاح التوقيع الجديد (الحاوية تعود تلقائياً مع أول طلب)
+    setTimeout(() => process.exit(0), 3000);
+  })().catch(e => { console.error('import failed', e); Object.assign(importJob, { state: 'failed', error: e.message }); });
+});
+
 // ---------- ملفات المستخدمين (للأدمن) ----------
 // لا يصل للمستخدم أي إشعار؛ كل اطلاع يُسجَّل في سجل النشاط الذي لا يراه إلا الأدمن
 app.get('/api/admin/users/:id/files', admin, (req, res) => {
@@ -1039,3 +1130,8 @@ store.writeNow ? store.writeNow() : save();
 db.files.filter(f => f.processing).forEach(f => enqueueVideo(f.id));
 console.log(`عدد الملفات: ${db.files.length}، الذاكرة المستخدمة: ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
 app.listen(PORT, () => console.log(`✨ منصة نور تعمل على http://localhost:${PORT}`));
+// على Cloudflare: الملفات الجديدة تُنسخ إلى R2 ثم تُحذف من القرص المؤقت للحاوية
+blob.startSweeper(UPLOADS, () => new Set([
+  ...db.files.flatMap(f => studies.storedNamesOf(f)),
+  ...db.users.map(u => u.doctor?.licenseFile?.storedName).filter(Boolean),
+]));

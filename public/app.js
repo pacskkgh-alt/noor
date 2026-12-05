@@ -1529,6 +1529,7 @@ async function viewAdminOverview(el) {
         <div class="stat"><span class="stat-ic">${icon(ic)}</span><div><b>${v}</b><span>${t(k)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`).join('')}
     </div>
     ${storageCard(s)}
+    ${s.storageInfo && s.storageInfo.provider === 'r2' ? importCard() : ''}
     ${s.trash && (s.trash.files || s.trash.users) ? `<button class="alert-banner subtle-banner" data-go="/trash">${icon('trash')} ${t('tr.stat', { f: s.trash.files, u: s.trash.users, size: fmtSize(s.trash.size) })} <span>←</span></button>` : ''}
     <div class="grid-2 cards-2">
       <div class="card">
@@ -1550,6 +1551,50 @@ async function viewAdminOverview(el) {
     </div>`;
 }
 
+// نقل البيانات من الخادم القديم (يظهر فقط على Cloudflare)
+function importCard() {
+  setTimeout(setupImport, 0);
+  return `<div class="card import-card" id="import-card">
+    <div class="storage-head"><span class="stat-ic">${icon('upload')}</span>
+      <div><b>${t('imp.title')}</b><small class="muted">${t('imp.sub')}</small></div></div>
+    <form id="imp-form" class="imp-form">
+      <label class="field"><span>${t('imp.url')}</span><input name="sourceUrl" dir="ltr" value="https://noor-yzbg.onrender.com"></label>
+      <label class="field"><span>${t('imp.email')}</span><input name="email" type="email" dir="ltr" value="admin@noor.app"></label>
+      <label class="field"><span>${t('imp.password')}</span><input name="password" type="password" dir="ltr" autocomplete="off"></label>
+      <div class="form-error" id="imp-err" hidden></div>
+      <button class="btn btn-primary" type="submit">${icon('upload')} ${t('imp.start')}</button>
+    </form>
+    <div id="imp-status" hidden></div>
+  </div>`;
+}
+function setupImport() {
+  const card = $('#import-card'); if (!card) return;
+  const form = $('#imp-form', card), st = $('#imp-status', card), err = $('#imp-err', card);
+  const paint = j => {
+    if (!j || j.state === 'idle') return;
+    form.hidden = j.state === 'running';
+    st.hidden = false;
+    const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+    st.innerHTML = `<div class="storage-bar"><i style="width:${pct}%"></i></div>
+      <p><b>${t(j.state === 'failed' ? 'imp.failed_state' : 'imp.' + j.state)}</b> — ${t('imp.progress', { done: j.done, total: j.total, size: fmtSize(j.bytes) })}</p>
+      ${j.failed && j.failed.length ? `<p class="bad">${t('imp.failed', { n: j.failed.length })}</p>` : ''}
+      ${j.state.startsWith('done') ? `<p>${t('imp.after', { users: j.users, files: j.records })}</p>` : ''}`;
+    if (j.state === 'running') setTimeout(poll, 3000);
+  };
+  const poll = () => api('/api/admin/import/status').then(paint).catch(() => setTimeout(poll, 5000));
+  poll();
+  form.onsubmit = async e => {
+    e.preventDefault(); err.hidden = true;
+    const body = { sourceUrl: form.sourceUrl.value, email: form.email.value, password: form.password.value };
+    try { paint(await api('/api/admin/import', { method: 'POST', body })); }
+    catch (ex) {
+      if (ex.code === 'import_has_data' && await confirmBox(t('imp.overwrite', { n: ex.data.users }))) {
+        try { paint(await api('/api/admin/import', { method: 'POST', body: { ...body, force: true } })); } catch (e2) { err.textContent = errMsg(e2); err.hidden = false; }
+      } else { err.textContent = errMsg(ex); err.hidden = false; }
+    }
+  };
+}
+
 // حالة التخزين: دائم أم مؤقت، والمساحة المستخدمة والمتاحة
 function storageCard(s) {
   const st = s.storageInfo || {};
@@ -1559,7 +1604,7 @@ function storageCard(s) {
     <div class="storage-head">
       <span class="stat-ic">${icon(st.persistent ? 'shield' : 'alert')}</span>
       <div><b>${st.persistent ? t('adm.storagePersistent') : t('adm.storageTemp')}</b>
-        <small class="muted">${st.persistent ? t('adm.storageSince', { date: fmtDate(st.since, true) }) : t('adm.storageTempSub')}</small></div>
+        <small class="muted">${st.provider === 'r2' ? t('adm.storageR2', { date: fmtDate(st.since, true) }) : st.persistent ? t('adm.storageSince', { date: fmtDate(st.since, true) }) : t('adm.storageTempSub')}</small></div>
     </div>
     ${st.total ? `<div class="storage-bar"><i style="width:${pct}%"></i></div>
       <div class="storage-nums"><span>${t('adm.diskUsed', { used: fmtSize(used), total: fmtSize(st.total) })}</span><span>${t('adm.diskFree', { free: fmtSize(st.free) })}</span></div>` : ''}

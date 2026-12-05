@@ -228,6 +228,15 @@ ar: {
 
   'adm.storagePersistent': 'التخزين دائم ✓', 'adm.storageSince': 'الملفات محفوظة على القرص الدائم منذ {date}، مع نسخة احتياطية يومية من Render',
   'adm.storageTemp': 'التخزين مؤقت', 'adm.storageTempSub': 'الملفات تُحذف عند إعادة تشغيل الخادم. فعّل القرص الدائم قبل رفع ملفات حقيقية',
+  'adm.storageR2': 'الملفات محفوظة في Cloudflare R2 منذ {date}، مع نسخة احتياطية يومية لقاعدة البيانات',
+  'imp.title': 'نقل البيانات من الخادم القديم', 'imp.sub': 'ينسخ كل الحسابات والملفات والمشاركات من Render إلى هنا. يُستخدم مرة واحدة.',
+  'imp.url': 'رابط الخادم القديم', 'imp.email': 'بريد أدمن الخادم القديم', 'imp.password': 'كلمة مرور أدمن الخادم القديم', 'imp.start': 'بدء النقل',
+  'imp.running': 'جارٍ النقل…', 'imp.done': 'اكتمل النقل ✓', 'imp.done_with_errors': 'اكتمل النقل مع أخطاء', 'imp.failed_state': 'فشل النقل',
+  'imp.progress': '{done} من {total} ملف ({size})', 'imp.failed': 'تعذّر نقل {n} ملف. اضغط «بدء النقل» مرة أخرى لإعادة المحاولة.',
+  'imp.after': 'تم نقل {users} حساباً و{files} سجلاً. سيُعاد تشغيل الخادم خلال ثوانٍ، ثم سجّل الدخول من جديد.',
+  'imp.overwrite': 'يوجد على هذا الخادم {n} حساب حقيقي. النقل سيستبدل كل بياناته ببيانات الخادم القديم. متابعة؟',
+  'err.import_login_failed': 'بريد أو كلمة مرور أدمن الخادم القديم غير صحيحة', 'err.import_source_error': 'تعذّر الاتصال بالخادم القديم',
+  'err.import_running': 'النقل جارٍ بالفعل', 'act.data_exported': 'تصدير البيانات', 'act.data_import_started': 'بدء نقل البيانات', 'act.data_import_finished': 'اكتمال نقل البيانات',
   'adm.diskUsed': 'المستخدم: {used} من {total}', 'adm.diskFree': 'المتاح: {free}',
 
   'nav.trash': 'سلة المحذوفات', 'tr.sub': 'لا يُمسح أي ملف أو حساب نهائياً إلا بقرارك من هنا',
@@ -477,6 +486,15 @@ en: {
 
   'adm.storagePersistent': 'Persistent storage ✓', 'adm.storageSince': 'Files kept on the persistent disk since {date}, with daily Render snapshots',
   'adm.storageTemp': 'Temporary storage', 'adm.storageTempSub': 'Files are deleted when the server restarts. Enable a persistent disk before uploading real files',
+  'adm.storageR2': 'Files stored in Cloudflare R2 since {date}, with a daily database backup',
+  'imp.title': 'Move data from the old server', 'imp.sub': 'Copies all accounts, files and shares from Render to here. Used once.',
+  'imp.url': 'Old server URL', 'imp.email': 'Old server admin email', 'imp.password': 'Old server admin password', 'imp.start': 'Start moving',
+  'imp.running': 'Moving…', 'imp.done': 'Move complete ✓', 'imp.done_with_errors': 'Move finished with errors', 'imp.failed_state': 'Move failed',
+  'imp.progress': '{done} of {total} files ({size})', 'imp.failed': '{n} files could not be moved. Press “Start moving” again to retry.',
+  'imp.after': 'Moved {users} accounts and {files} records. The server restarts in a few seconds; then sign in again.',
+  'imp.overwrite': 'This server has {n} real accounts. Moving will replace all its data with the old server’s. Continue?',
+  'err.import_login_failed': 'Wrong old-server admin email or password', 'err.import_source_error': 'Couldn’t reach the old server',
+  'err.import_running': 'A move is already running', 'act.data_exported': 'Data exported', 'act.data_import_started': 'Data move started', 'act.data_import_finished': 'Data move finished',
   'adm.diskUsed': 'Used: {used} of {total}', 'adm.diskFree': 'Free: {free}',
 
   'nav.trash': 'Trash', 'tr.sub': 'Nothing is permanently erased unless you decide so here',
