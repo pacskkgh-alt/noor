@@ -13,7 +13,10 @@
 .pv-btn:disabled { opacity: .35; cursor: not-allowed; }
 .pv-preset, .pv-fps { height: 34px; border-radius: 8px; border: 0; background: var(--pv-btn); color: var(--pv-text); padding: 0 8px; font: inherit; font-size: 13px; cursor: pointer; }
 .pv-fps { width: 74px; }
-.pv-cine.pv-off { display: none; }
+.pv-vr-preset { height: 34px; border-radius: 8px; border: 0; background: var(--pv-btn); color: var(--pv-text); padding: 0 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.pv-vr-preset[hidden] { display: none; }
+.pv-vr-mode [data-tool], .pv-vr-mode .pv-preset, .pv-vr-mode [data-act="rotate"], .pv-vr-mode [data-act="flipH"], .pv-vr-mode [data-act="flipV"], .pv-vr-mode [data-act="invert"], .pv-vr-mode [data-act="clear"] { opacity: .35; pointer-events: none; }
+.pv-cine.pv-off, .pv-vr-group.pv-off { display: none; }
 .pv-advtoggle { display: inline-flex; gap: 6px; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--pv-gold); background: transparent; color: var(--pv-gold); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .pv-advtoggle svg { width: 16px; height: 16px; }
 .pv-advtoggle.on { background: var(--pv-gold); color: #0E2433; }

@@ -12,7 +12,7 @@ import { buildAiPayload } from './ai.js';
 const {
   ToolGroupManager, Enums: ToolEnums, addTool, annotation,
   WindowLevelTool, PanTool, ZoomTool, StackScrollTool, LengthTool, AngleTool,
-  EllipticalROITool, RectangleROITool, EraserTool, CrosshairsTool,
+  EllipticalROITool, RectangleROITool, EraserTool, CrosshairsTool, TrackballRotateTool,
 } = csTools;
 const { MouseBindings } = ToolEnums;
 const { ViewportType, OrientationAxis, Events } = Enums;
@@ -41,7 +41,7 @@ function initOnce() {
         return m;
       }, 10000);
       csTools.init();
-      [WindowLevelTool, PanTool, ZoomTool, StackScrollTool, LengthTool, AngleTool, EllipticalROITool, RectangleROITool, EraserTool, CrosshairsTool]
+      [WindowLevelTool, PanTool, ZoomTool, StackScrollTool, LengthTool, AngleTool, EllipticalROITool, RectangleROITool, EraserTool, CrosshairsTool, TrackballRotateTool]
         .forEach(T => addTool(T));
     })();
   }
@@ -88,6 +88,7 @@ const I = { // أيقونات صغيرة
   l1: '<rect x="4" y="4" width="16" height="16" rx="1"/>',
   l2: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14"/>',
   l4: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M12 3v18M3 12h18"/>',
+  vr: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
   mpr: '<rect x="3" y="3" width="11" height="18" rx="1"/><rect x="16" y="3" width="5" height="8" rx="1"/><rect x="16" y="13" width="5" height="8" rx="1"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -129,7 +130,7 @@ class ProViewer {
     this.simpleMode = mode !== 'full';
     this.uid = 'pv' + (++seq) + Date.now().toString(36);
     this.engine = new RenderingEngine(this.uid);
-    this.toolGroup = null; this.mprGroup = null;
+    this.toolGroup = null; this.mprGroup = null; this.vrGroup = null;
     this.layout = 1; this.mpr = false; this.linked = true;
     this.panes = [{ seriesIndex: index }];
     this.primary = 'scroll';
@@ -193,6 +194,10 @@ class ProViewer {
             ${this.btn('layout', 'l4', 'viewer.layout4', '4')}
             ${this.btn('layout', 'mpr', 'viewer.mpr', 'M')}
             ${this.btn('act', 'link', 'viewer.link')}
+          </div>
+          <div class="pv-group pv-vr-group">
+            ${this.btn('layout', 'vr', 'viewer.vr', '3')}
+            <select class="pv-vr-preset" title="${esc(t('viewer.vrPreset'))}" hidden></select>
           </div>
           <div class="pv-group pv-end">
             ${this.btn('act', 'reset', 'viewer.reset', 'Esc')}
@@ -287,7 +292,8 @@ class ProViewer {
   async pickSeries(k) {
     if (this.mpr) {
       this.panes[this.activePane || 0].seriesIndex = k;
-      if ((this.series[k]?.sliceCount || 1) >= 10) { this.mpr = false; await this.buildMpr(); }
+      const mode = this.mpr;
+      if ((this.series[k]?.sliceCount || 1) >= 10) { this.mpr = false; await (mode === 'vr' ? this.buildVolume3D() : this.buildMpr()); }
       else { this.layout = 1; this.activePane = 0; this.panes[0].seriesIndex = k; await this.buildStacks(); }
       return;
     }
@@ -450,6 +456,7 @@ class ProViewer {
   }
 
   activeViewports() {
+    if (this.mpr === 'vr') return [];
     if (this.mpr) return ['ax', 'sag', 'cor'].map(k => this.engine.getViewport(`${this.uid}-${k}`)).filter(Boolean);
     const vp = this.engine.getViewport(this.vpId(this.activePane || 0));
     return vp ? [vp] : [];
@@ -514,7 +521,7 @@ class ProViewer {
 
     this.stopCine();
     this.teardownViewports();
-    this.mpr = true;
+    this.mpr = 'mpr';
     this.grid.className = 'pv-grid pv-mpr';
     const parts = [['ax', 'viewer.axial', OrientationAxis.AXIAL], ['sag', 'viewer.sagittal', OrientationAxis.SAGITTAL], ['cor', 'viewer.coronal', OrientationAxis.CORONAL]];
     this.grid.innerHTML = parts.map(([k, label]) => `
@@ -569,10 +576,93 @@ class ProViewer {
     this.updateButtons();
   }
 
+  // ---------- العرض ثلاثي الأبعاد (Volume Rendering) ----------
+  vrPresetsFor(modality) {
+    return modality === 'CT'
+      ? ['CT-Bone', 'CT-Soft-Tissue', 'CT-Lung', 'CT-Chest-Contrast-Enhanced', 'CT-MIP']
+      : ['MR-Default', 'MR-MIP', 'MR-Angio'];
+  }
+
+  async buildVolume3D() {
+    const s = this.series[this.panes[this.activePane || 0].seriesIndex];
+    if (!s || (s.sliceCount || 1) < 10) return this.toast(this.t('viewer.vrNeedSlices'));
+    const imageIds = this.imageIdsFor(s);
+    const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    const firstMeta = metaData.get('imagePixelModule', imageIds[0]);
+    const rows = firstMeta?.rows || 512, cols = firstMeta?.columns || 512;
+    const mb = (rows * cols * imageIds.length * 4) / 1048576;
+    if (mb > (mobile ? 300 : 1500)) return this.toast(this.t('viewer.mprTooLarge'));
+    // التحقق من دعم WebGL2 (مطلوب للعرض الحجمي)
+    try { if (!document.createElement('canvas').getContext('webgl2')) return this.toast(this.t('viewer.vrNoGpu')); } catch { return this.toast(this.t('viewer.vrNoGpu')); }
+
+    this.stopCine();
+    this.teardownViewports();
+    this.mpr = 'vr';
+    this.root.classList.add('pv-vr-mode');
+    this.grid.className = 'pv-grid pv-l1';
+    this.grid.innerHTML = `
+      <div class="pv-pane" data-vr="1">
+        <div class="pv-vp" oncontextmenu="return false"></div>
+        <div class="pv-ov pv-tl pv-mpr-label">${esc(this.t('viewer.vr'))}</div>
+        <div class="pv-ov pv-bl">${esc(this.t('viewer.vrHint'))}</div>
+      </div><div class="pv-mpr-loading"><span class="pv-spin"></span> <span>${esc(this.t('viewer.vrLoading'))}</span> <b></b></div>`;
+    const loadingEl = this.grid.querySelector('.pv-mpr-loading');
+    const progress = loadingEl.querySelector('b');
+    try {
+      let done = 0;
+      await Promise.all(imageIds.map(async id => {
+        await imageLoader.loadAndCacheImage(id);
+        progress.textContent = `${++done}/${imageIds.length}`;
+      }));
+      if (this.destroyed || this.mpr !== 'vr') return;
+      const modality = metaData.get('generalSeriesModule', imageIds[0])?.modality || 'OT';
+      const volumeId = `cornerstoneStreamingImageVolume:${this.uid}-${s.id}`;
+      const volume = cache.getVolume(volumeId) || await volumeLoader.createAndCacheVolume(volumeId, { imageIds });
+      const viewportId = `${this.uid}-vr`;
+      this.engine.setViewports([{
+        viewportId, type: ViewportType.VOLUME_3D,
+        element: this.grid.querySelector('[data-vr] .pv-vp'),
+        defaultOptions: { orientation: OrientationAxis.CORONAL, background: [0, 0, 0] },
+      }]);
+      ToolGroupManager.destroyToolGroup(this.uid + '-vr');
+      const g = ToolGroupManager.createToolGroup(this.uid + '-vr');
+      [TrackballRotateTool, ZoomTool, PanTool].forEach(T => g.addTool(T.toolName));
+      g.addViewport(viewportId, this.uid);
+      g.setToolActive(TrackballRotateTool.toolName, { bindings: [{ mouseButton: MouseBindings.Primary }, { numTouchPoints: 1 }] });
+      g.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: MouseBindings.Secondary }, { mouseButton: MouseBindings.Wheel }, { numTouchPoints: 2 }] });
+      g.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: MouseBindings.Auxiliary }, { numTouchPoints: 3 }] });
+      this.vrGroup = g;
+      volume.load();
+      await setVolumesForViewports(this.engine, [{ volumeId }], [viewportId]);
+      const vp = this.engine.getViewport(viewportId);
+      // جودة أقل على الجوال للحفاظ على السلاسة
+      try { vp.setSampleDistanceMultiplier?.(mobile ? 4 : 1); } catch {}
+      const presets = this.vrPresetsFor(modality);
+      const sel = this.root.querySelector('.pv-vr-preset');
+      sel.innerHTML = presets.map(p => `<option value="${p}">${esc(this.t('viewer.vrp.' + p))}</option>`).join('');
+      sel.hidden = false;
+      sel.onchange = () => { try { vp.setProperties({ preset: sel.value }); vp.render(); } catch (e) { console.warn(e); } };
+      vp.setProperties({ preset: presets[0] });
+      vp.resetCamera();
+      vp.render();
+      loadingEl.remove();
+      this.toast(this.t('viewer.vrHint'));
+    } catch (e) {
+      console.error('3D failed', e);
+      loadingEl.innerHTML = esc(this.t('viewer.vrFailed'));
+    }
+    this.updateButtons();
+  }
+
   teardownViewports() {
     this.stopCine();
-    [this.uid + '-tg', this.uid + '-mpr'].forEach(g => { try { ToolGroupManager.destroyToolGroup(g); } catch {} });
-    this.toolGroup = this.mprGroup = null;
+    [this.uid + '-tg', this.uid + '-mpr', this.uid + '-vr'].forEach(g => { try { ToolGroupManager.destroyToolGroup(g); } catch {} });
+    this.toolGroup = this.mprGroup = this.vrGroup = null;
+    if (this.root) {
+      this.root.classList.remove('pv-vr-mode');
+      const sel = this.root.querySelector('.pv-vr-preset');
+      if (sel) sel.hidden = true;
+    }
     try { this.engine.getViewports().forEach(v => this.engine.disableElement(v.id)); } catch {}
   }
 
@@ -596,7 +686,11 @@ class ProViewer {
   }
 
   async setLayout(key) {
-    if (key === 'mpr') { if (!this.mpr) await this.buildMpr(); return; }
+    if (key === 'mpr') { if (this.mpr !== 'mpr') { this.mpr = false; await this.buildMpr(); } return; }
+    if (key === 'vr') {
+      if (this.mpr === 'vr') { this.layout = 1; this.activePane = 0; await this.buildStacks(); this.updateButtons(); return; } // ضغطة ثانية = رجوع للعرض العادي
+      this.mpr = false; await this.buildVolume3D(); return;
+    }
     const n = { l1: 1, l2: 2, l4: 4 }[key];
     if (!n || (n === this.layout && !this.mpr)) return;
     this.layout = n;
@@ -627,6 +721,11 @@ class ProViewer {
   }
 
   reset() {
+    if (this.mpr === 'vr') {
+      const vp = this.engine.getViewport(`${this.uid}-vr`);
+      if (vp) { vp.resetCamera(); vp.render(); }
+      return;
+    }
     this.activeViewports().forEach(vp => {
       try { vp.resetProperties(); } catch {}
       try { vp.setViewPresentation?.({ rotation: 0, flipHorizontal: false, flipVertical: false }); } catch {}
@@ -680,6 +779,7 @@ class ProViewer {
     else if (lower === 'v') this.transform(v => ({ flipVertical: !v.flipVertical }));
     else if (k === '.') this.transform(v => ({ rotation: ((v.rotation || 0) + 90) % 360 }));
     else if (lower === 'm') this.setLayout('mpr');
+    else if (k === '3') this.setLayout('vr');
     else if (k === '1' || k === '2' || k === '4') this.setLayout('l' + k);
     else if (lower === 'f') this.toggleFullscreen();
     else if (k === '?') this.showHelp();
@@ -692,7 +792,7 @@ class ProViewer {
       ['S', 'viewer.scroll'], ['W', 'viewer.wl'], ['P', 'viewer.pan'], ['Z', 'viewer.zoom'],
       ['L', 'viewer.length'], ['A', 'viewer.angle'], ['E', 'viewer.ellipse'], ['R', 'viewer.rect'], ['D', 'viewer.eraser'],
       ['Delete', 'viewer.clear'], ['.', 'viewer.rotate'], ['H', 'viewer.flipH'], ['V', 'viewer.flipV'], ['I', 'viewer.invert'],
-      ['Space', 'viewer.cine'], ['↑ ↓', 'viewer.slice'], ['1 / 2 / 4', 'viewer.layoutAny'], ['M', 'viewer.mpr'], ['F', 'viewer.fullscreen'], ['Esc', 'viewer.reset'],
+      ['Space', 'viewer.cine'], ['↑ ↓', 'viewer.slice'], ['1 / 2 / 4', 'viewer.layoutAny'], ['M', 'viewer.mpr'], ['3', 'viewer.vr'], ['F', 'viewer.fullscreen'], ['Esc', 'viewer.reset'],
     ];
     const mouse = [['viewer.mouseLeft', 'viewer.mouseLeftD'], ['viewer.mouseWheel', 'viewer.slice'], ['viewer.mouseRight', 'viewer.zoom'], ['viewer.mouseMiddle', 'viewer.pan']];
     let box = this.root.querySelector('.pv-help');
@@ -720,7 +820,8 @@ class ProViewer {
     set('[data-layout="l1"]', !this.mpr && this.layout === 1);
     set('[data-layout="l2"]', !this.mpr && this.layout === 2);
     set('[data-layout="l4"]', !this.mpr && this.layout === 4);
-    set('[data-layout="mpr"]', this.mpr);
+    set('[data-layout="mpr"]', this.mpr === 'mpr');
+    set('[data-layout="vr"]', this.mpr === 'vr');
     set('[data-act="link"]', this.linked && this.layout > 1 && !this.mpr);
     const play = this.root.querySelector('[data-act="play"]');
     if (play) {
@@ -732,6 +833,9 @@ class ProViewer {
     this.root.querySelector('.pv-cine').classList.toggle('pv-off', !multiSlice || this.mpr);
     const mprBtn = this.root.querySelector('[data-layout="mpr"]');
     if (mprBtn) mprBtn.disabled = (s?.sliceCount || 1) < 10;
+    const vrBtn = this.root.querySelector('[data-layout="vr"]');
+    if (vrBtn) vrBtn.disabled = (s?.sliceCount || 1) < 10;
+    this.root.querySelector('.pv-vr-group')?.classList.toggle('pv-off', (s?.sliceCount || 1) < 10);
     const linkBtn = this.root.querySelector('[data-act="link"]');
     if (linkBtn) linkBtn.disabled = this.layout < 2 || this.mpr;
     const l2 = this.root.querySelector('[data-layout="l2"]'), l4 = this.root.querySelector('[data-layout="l4"]');
@@ -755,7 +859,7 @@ class ProViewer {
     this.listeners.forEach(off => off()); this.listeners = [];
     this.ro?.disconnect();
     if (document.fullscreenElement && this.root?.contains(document.fullscreenElement)) document.exitFullscreen?.();
-    [this.uid + '-tg', this.uid + '-mpr'].forEach(g => { try { ToolGroupManager.destroyToolGroup(g); } catch {} });
+    [this.uid + '-tg', this.uid + '-mpr', this.uid + '-vr'].forEach(g => { try { ToolGroupManager.destroyToolGroup(g); } catch {} });
     try { this.engine.destroy(); } catch {}
     try { annotation.state.removeAllAnnotations(); } catch {}
     // تفريغ الذاكرة: الصور المحمّلة لهذا العارض
