@@ -115,6 +115,7 @@ const ICONS = {
   video: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  sparkle: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
@@ -1148,6 +1149,7 @@ function openFileViewer(f, { url, canDownload = true, notes = false, doctorMode 
         <small class="muted">${[f.category ? t('cat.' + f.category) : '', f.examDate ? fmtDate(f.examDate) : '', esc(f.center || '')].filter(Boolean).join(' • ')}</small></div></div>
       <div class="row-gap">
         ${(f.attachments || []).map(a => `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${url}${url.includes('?') ? '&' : '?'}attachment=${encodeURIComponent(a.id)}" title="${esc(a.originalName)}">${icon('pdf')} <span class="hide-sm">${t('viewer.report')}</span></a>`).join('')}
+        ${f.kind === 'dicom' && f.series && state.user ? `<button class="btn btn-ghost btn-sm ai-btn" id="ai-btn" ${state.aiEnabled ? '' : 'disabled'} title="${t('ai.title')}">${icon('sparkle')} <span class="hide-sm">${t('ai.button')}</span>${state.aiEnabled ? '' : ` <em class="soon-badge">${t('ai.soon')}</em>`}</button>` : ''}
         ${canDownload ? `<a class="btn btn-ghost btn-sm" href="${dl}">${icon('download')} <span class="hide-sm">${t('download')}</span></a>` : ''}
         <button class="icon-btn" data-close>${icon('x')}</button>
       </div>
@@ -1157,6 +1159,8 @@ function openFileViewer(f, { url, canDownload = true, notes = false, doctorMode 
       ${notes ? `<aside class="notes-panel" id="notes"><div class="loading"><span class="spinner"></span></div></aside>` : ''}
     </div>`, { wide: true, onClose: () => { window.NoorViewer.dispose(); window.NoorProViewer?.dispose(); } });
   m.classList.add('modal-viewer');
+  const aiBtn = $('#ai-btn', m);
+  if (aiBtn && state.aiEnabled) aiBtn.onclick = () => openAiPanel(m, f, url);
   const stage = $('#stage', m);
   if (f.kind === 'dicom') {
     stage.innerHTML = `<div class="viewer-msg"><span class="spinner"></span> ${t('viewer.loading')}</div>`;
@@ -1967,6 +1971,73 @@ async function viewAdminTrash(el) {
   };
 }
 
+// ============ التحليل الذكي (قراءة سلسلة بسلسلة) ============
+function aiReportHtml(r) {
+  const res = r.result || {};
+  const list = (title, items) => items && items.length ? `<h4>${title}</h4><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `
+    <div class="ai-report">
+      <div class="ai-badges">
+        <span class="badge ai-urg-${res.urgency}">${t('ai.urgency.' + (res.urgency || 'routine'))}</span>
+        <span class="badge">${t('ai.confidence')}: ${t('ai.conf.' + (res.confidence || 'low'))}</span>
+        <small class="muted">${fmtDate(r.createdAt, true)}</small>
+      </div>
+      ${res.plain_summary ? `<div class="ai-plain">${esc(res.plain_summary)}</div>` : ''}
+      ${res.study_overview ? `<p>${esc(res.study_overview)}</p>` : ''}
+      ${(res.series || []).map(s => `
+        <div class="ai-series"><b>${esc(s.title || ('#' + s.index))}</b>
+          <small class="muted">${esc(s.technique || '')}</small>
+          ${s.findings && s.findings.length ? `<ul>${s.findings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        </div>`).join('')}
+      ${list(t('ai.impression'), res.impression)}
+      ${list(t('ai.recommendations'), res.recommendations)}
+      ${list(t('ai.limitations'), res.limitations)}
+      <div class="info-box">${icon('alert')} ${t('ai.disclaimer')}</div>
+    </div>`;
+}
+async function openAiPanel(m, f, url) {
+  const sep = url.includes('?') ? '&' : '?';
+  const panel = document.createElement('div');
+  panel.className = 'ai-overlay';
+  m.appendChild(panel);
+  const close = () => panel.remove();
+  const frame = body => {
+    panel.innerHTML = `<div class="ai-card"><div class="modal-head"><h2>${icon('sparkle')} ${t('ai.title')}</h2><button class="icon-btn" data-ai-close>${icon('x')}</button></div><div class="modal-body">${body}</div></div>`;
+    panel.querySelector('[data-ai-close]').onclick = close;
+  };
+  frame(`<div class="loading"><span class="spinner"></span></div>`);
+  let reports = [];
+  try { reports = (await api('/api/files/' + f.id + '/ai-analysis')).reports || []; } catch {}
+  const start = () => {
+    frame(`
+      <p>${t('ai.intro', { n: f.seriesCount || (f.series || []).length })}</p>
+      <div class="info-box">${icon('shield')} ${t('ai.privacy')}</div>
+      <label class="check"><input type="checkbox" id="ai-consent"> <span>${t('ai.consent')}</span></label>
+      <div class="form-error" id="ai-err" hidden></div>
+      <div class="row-end"><button class="btn btn-primary" id="ai-go" disabled>${icon('sparkle')} ${t('ai.start')}</button></div>`);
+    const go = panel.querySelector('#ai-go'), err = panel.querySelector('#ai-err');
+    panel.querySelector('#ai-consent').onchange = e => { go.disabled = !e.target.checked; };
+    go.onclick = async () => {
+      go.disabled = true; err.hidden = true;
+      try {
+        await loadProViewer();
+        const series = (f.series || []).map(sr => ({
+          title: sr.description || sr.modality || '', sliceCount: sr.count || 1, frames: sr.frames || 1,
+          urlFor: i => url + sep + 'series=' + sr.idx + '&slice=' + i,
+        }));
+        const payload = await window.NoorProViewer.aiPayload(series, { onProgress: (d, n) => { go.textContent = t('ai.preparing', { d, n }); } });
+        go.textContent = t('ai.analyzing');
+        const { report } = await api('/api/files/' + f.id + '/ai-analysis', { method: 'POST', body: { consent: true, lang: state.lang, payload } });
+        frame(aiReportHtml(report));
+      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; go.disabled = false; go.innerHTML = `${icon('sparkle')} ${t('ai.start')}`; }
+    };
+  };
+  if (reports.length) {
+    frame(aiReportHtml(reports[0]) + `<div class="row-end"><button class="btn btn-ghost" id="ai-new">${icon('refresh')} ${t('ai.again')}</button></div>`);
+    panel.querySelector('#ai-new').onclick = start;
+  } else start();
+}
+
 // ============ العارض داخل تطبيق الجوال (WebView) ============
 async function renderEmbeddedViewer(id) {
   document.body.classList.add('embedded');
@@ -2060,7 +2131,7 @@ async function renderSharePage(token) {
 (async () => {
   try {
     const me = await api('/api/auth/me');
-    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo;
+    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo; state.aiEnabled = !!me.aiEnabled;
     // قفل الأمان: شريط ظاهر للجميع عندما تكون المنصة في وضع الصيانة
     if (me.maintenance) {
       const bar = document.createElement('div');

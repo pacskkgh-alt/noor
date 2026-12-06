@@ -7,6 +7,7 @@ import {
 import { init as dicomImageLoaderInit } from '@cornerstonejs/dicom-image-loader';
 import * as csTools from '@cornerstonejs/tools';
 import './viewer.css';
+import { buildAiPayload } from './ai.js';
 
 const {
   ToolGroupManager, Enums: ToolEnums, addTool, annotation,
@@ -764,4 +765,10 @@ class ProViewer {
 
 // عدد القياسات الحالية (يُستخدم في الاختبارات)
 const measurementCount = () => (annotation.state.getAllAnnotations?.() || []).length;
-window.NoorProViewer = { mount, dispose, measurementCount };
+// تجهيز الدراسة للتحليل الذكي (series بنفس شكل mount: { title, sliceCount, frames, urlFor })
+async function aiPayload(series, opts) {
+  await initOnce();
+  const idsOf = ProViewer.prototype.imageIdsFor;
+  return buildAiPayload(series.map(s => ({ title: s.title, imageIds: idsOf.call(null, s) })), opts);
+}
+window.NoorProViewer = { mount, dispose, measurementCount, aiPayload };

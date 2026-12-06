@@ -10,6 +10,7 @@ const otp = require('./lib/otp');
 const studies = require('./lib/studies');
 const blob = require('./lib/blob');
 const cost = require('./lib/cost');
+const ai = require('./lib/ai');
 
 const { db, save, uid, UPLOADS } = store;
 // خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
@@ -23,7 +24,9 @@ const SESSION_DAYS = 7;
 app.set('trust proxy', true);
 // فحص جاهزية الخادم (تستخدمه Cloudflare قبل توجيه الطلبات)
 app.get('/health', (req, res) => res.json({ ok: true }));
-app.use(express.json({ limit: '1mb' }));
+// التحليل الذكي يرسل صور الدراسة (حتى 30MB)، وبقية الطلبات صغيرة
+const jsonSmall = express.json({ limit: '1mb' }), jsonLarge = express.json({ limit: '30mb' });
+app.use((req, res, next) => (/\/ai-analysis$/.test(req.path) ? jsonLarge : jsonSmall)(req, res, next));
 app.use((req, res, next) => {
   if (MAINTENANCE && req.method === 'POST' && /^\/api\/(auth\/register|files$|shares$)/.test(req.path)) {
     return res.status(503).json({ error: 'maintenance' });
@@ -429,7 +432,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO }));
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO, aiEnabled: ai.ENABLED }));
 
 app.patch('/api/auth/me', auth(), (req, res) => {
   const { name, currentPassword, newPassword } = req.body || {};
@@ -588,6 +591,38 @@ app.get('/api/files/:id/content', auth(), (req, res) => {
     save();
   }
   sendStoredFile(req, res, f, req.query.download === '1');
+});
+
+// ---------- التحليل الذكي (Claude) — مُعطّل حتى التفعيل، ويظهر «قريباً» ----------
+const aiUsage = new Map(); // حد يومي لكل مستخدم
+app.get('/api/files/:id/ai-analysis', auth(), (req, res) => {
+  const f = db.files.find(x => x.id === req.params.id);
+  if (!canAccessFile(req.user, f)) return res.status(404).json({ error: 'not_found' });
+  res.json({ enabled: ai.ENABLED, reports: (db.aiReports || []).filter(r => r.fileId === f.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) });
+});
+app.post('/api/files/:id/ai-analysis', auth(), async (req, res) => {
+  const f = db.files.find(x => x.id === req.params.id);
+  if (!canAccessFile(req.user, f) || f.kind !== 'dicom') return res.status(404).json({ error: 'not_found' });
+  if (!ai.ENABLED) return res.status(503).json({ error: 'ai_coming_soon' });
+  if (req.body?.consent !== true) return res.status(400).json({ error: 'ai_consent_required' });
+  const day = new Date().toISOString().slice(0, 10), key = req.user.id + ':' + day;
+  if ((aiUsage.get(key) || 0) >= 5) return res.status(429).json({ error: 'ai_daily_limit' });
+  aiUsage.set(key, (aiUsage.get(key) || 0) + 1);
+  try {
+    const out = await ai.analyze(req.body.payload, { lang: req.body.lang === 'en' ? 'en' : 'ar' });
+    const report = { id: uid(), fileId: f.id, userId: req.user.id, createdAt: new Date().toISOString(), model: out.model, result: out.result,
+      images: req.body.payload.series.reduce((a, s) => a + s.images.length, 0), usage: out.usage ? { input: out.usage.input_tokens, output: out.usage.output_tokens } : null };
+    db.aiReports = db.aiReports || [];
+    db.aiReports.push(report);
+    log(req, req.user.id, 'ai_analysis', { fileId: f.id, title: f.title, ownerId: f.ownerId });
+    save();
+    res.json({ report });
+  } catch (e) {
+    aiUsage.set(key, Math.max(0, (aiUsage.get(key) || 1) - 1));
+    console.error('ai analysis failed', e.code || e.message);
+    const code = e.code && String(e.code).startsWith('ai_') || ['no_series', 'no_images', 'too_many_images', 'bad_image'].includes(e.code) ? e.code : 'ai_failed';
+    res.status(code === 'ai_failed' ? 502 : 400).json({ error: code });
+  }
 });
 
 app.get('/api/files/:id/notes', auth(), (req, res) => {
