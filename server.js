@@ -17,6 +17,7 @@ const { db, save, uid, UPLOADS } = store;
 // خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e));
 const compression = require('compression');
+const loginGuard = require('./lib/loginguard');
 const app = express();
 app.use(compression({ filter: (req, res) => !/^\/api\/(files|s)\//.test(req.path) && compression.filter(req, res) }));
 const PORT = process.env.PORT || 3000;
@@ -279,14 +280,21 @@ app.post('/api/auth/register', upload.single('license'), (req, res) => {
 function handleLogin(adminOnly) {
   return (req, res) => {
     const { email, password } = req.body || {};
-    const u = db.users.find(x => x.email === String(email || '').trim().toLowerCase());
+    const em = String(email || '').trim().toLowerCase().slice(0, 200);
+    // حماية من التخمين: إيقاف مؤقت بعد محاولات خاطئة كثيرة (لعنوان IP أو للحساب)
+    const wait = loginGuard.blocked(req.ip, em, adminOnly);
+    if (wait) return res.status(429).json({ error: 'too_many_attempts', minutes: wait });
+    const u = db.users.find(x => x.email === em);
     // الأدمن يدخل من صفحته الخاصة فقط، ولا يدخل غيره منها
     const wrongDoor = u && (adminOnly ? u.role !== 'admin' : u.role === 'admin');
     if (!u || wrongDoor || (u.demo && !DEMO) || !checkPassword(String(password || ''), u.passwordHash)) {
-      log(req, u ? u.id : null, 'login_failed', { email });
+      const locked = loginGuard.fail(req.ip, em, adminOnly);
+      log(req, u ? u.id : null, locked ? 'login_locked' : 'login_failed', { email: em });
       save();
+      if (locked) return res.status(429).json({ error: 'too_many_attempts', minutes: loginGuard.LOCK_MS / 60000 });
       return res.status(401).json({ error: 'invalid_credentials' });
     }
+    loginGuard.success(req.ip, em);
     if (u.status === 'deleted') return res.status(403).json({ error: 'account_deleted' });
     if (u.status !== 'active') return res.status(403).json({ error: 'account_suspended' });
     if (needsOtp(u)) {

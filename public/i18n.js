@@ -133,7 +133,7 @@ ar: {
   'adm.allActions': 'كل العمليات', 'adm.time': 'الوقت', 'adm.actor': 'المستخدم', 'adm.action': 'العملية', 'adm.details': 'التفاصيل',
   'adm.visitor': 'زائر عبر رابط', 'adm.to': 'إلى', 'adm.patient': 'المريض',
 
-  'act.register': 'تسجيل حساب', 'act.login': 'تسجيل دخول', 'act.login_failed': 'محاولة دخول فاشلة', 'act.password_changed': 'تغيير كلمة المرور',
+  'act.register': 'تسجيل حساب', 'act.login': 'تسجيل دخول', 'act.login_failed': 'محاولة دخول فاشلة', 'act.login_locked': 'إيقاف مؤقت بعد محاولات دخول خاطئة', 'act.password_changed': 'تغيير كلمة المرور',
   'act.file_uploaded': 'رفع ملف', 'act.file_deleted': 'حذف ملف', 'act.file_viewed_by_doctor': 'طبيب فتح ملفاً', 'act.note_added': 'ملاحظة طبيب',
   'act.share_created': 'إنشاء مشاركة', 'act.share_revoked': 'إلغاء مشاركة', 'act.share_pin_failed': 'رمز دخول خاطئ', 'act.share_opened': 'فتح رابط مشاركة',
   'act.user_activated': 'تفعيل مستخدم', 'act.user_suspended': 'إيقاف مستخدم', 'act.user_deleted': 'حذف مستخدم',
@@ -151,7 +151,7 @@ ar: {
 
   'err.server_error': 'حدث خطأ، حاول مرة أخرى', 'err.missing_fields': 'يرجى تعبئة الحقول المطلوبة', 'err.weak_password': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل',
   'err.email_taken': 'البريد مسجّل مسبقاً', 'err.doctor_fields': 'يرجى إدخال التخصص ورقم الترخيص وإرفاق صورة الرخصة',
-  'err.invalid_credentials': 'البريد أو كلمة المرور غير صحيحة', 'err.account_suspended': 'هذا الحساب موقوف، تواصل مع الإدارة',
+  'err.invalid_credentials': 'البريد أو كلمة المرور غير صحيحة', 'err.too_many_attempts': 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى، أو اضغط «نسيت كلمة المرور»', 'err.account_suspended': 'هذا الحساب موقوف، تواصل مع الإدارة',
   'err.wrong_password': 'كلمة المرور الحالية غير صحيحة', 'err.no_files': 'لم يتم اختيار ملفات مدعومة', 'err.not_found': 'غير موجود',
   'err.doctor_not_found': 'الطبيب غير متاح', 'err.center_not_found': 'المركز غير موجود', 'err.self_action': 'لا يمكنك تنفيذ هذا على حسابك',
   'err.file_too_large': 'حجم الملف أكبر من المسموح', 'err.upload_error': 'فشل رفع الملف', 'err.unauthorized': 'يرجى تسجيل الدخول',
@@ -492,7 +492,7 @@ en: {
   'adm.allActions': 'All actions', 'adm.time': 'Time', 'adm.actor': 'User', 'adm.action': 'Action', 'adm.details': 'Details',
   'adm.visitor': 'Link visitor', 'adm.to': 'to', 'adm.patient': 'Patient',
 
-  'act.register': 'Sign-up', 'act.login': 'Sign-in', 'act.login_failed': 'Failed sign-in', 'act.password_changed': 'Password changed',
+  'act.register': 'Sign-up', 'act.login': 'Sign-in', 'act.login_failed': 'Failed sign-in', 'act.login_locked': 'Sign-in paused after failed attempts', 'act.password_changed': 'Password changed',
   'act.file_uploaded': 'File uploaded', 'act.file_deleted': 'File deleted', 'act.file_viewed_by_doctor': 'Doctor viewed file', 'act.note_added': 'Doctor note',
   'act.share_created': 'Share created', 'act.share_revoked': 'Share revoked', 'act.share_pin_failed': 'Wrong access code', 'act.share_opened': 'Share link opened',
   'act.user_activated': 'User activated', 'act.user_suspended': 'User suspended', 'act.user_deleted': 'User deleted',
@@ -510,7 +510,7 @@ en: {
 
   'err.server_error': 'Something went wrong, please try again', 'err.missing_fields': 'Please fill in the required fields', 'err.weak_password': 'Password must be at least 8 characters',
   'err.email_taken': 'This email is already registered', 'err.doctor_fields': 'Please enter specialty, license number and attach your license',
-  'err.invalid_credentials': 'Incorrect email or password', 'err.account_suspended': 'This account is suspended; contact the admin',
+  'err.invalid_credentials': 'Incorrect email or password', 'err.too_many_attempts': 'Too many failed attempts. Wait 15 minutes and try again, or tap “Forgot password”', 'err.account_suspended': 'This account is suspended; contact the admin',
   'err.wrong_password': 'Current password is incorrect', 'err.no_files': 'No supported files selected', 'err.not_found': 'Not found',
   'err.doctor_not_found': 'Doctor unavailable', 'err.center_not_found': 'Center not found', 'err.self_action': 'You can’t do this to your own account',
   'err.file_too_large': 'File is too large', 'err.upload_error': 'Upload failed', 'err.unauthorized': 'Please sign in',

@@ -2321,7 +2321,7 @@ async function viewAdminActivity(el) {
     if (d.recipient) parts.push(`${t('adm.to')} ${esc(d.recipient)}`);
     if (d.target) parts.push(esc(d.target));
     if (a.ownerName) parts.push(`${t('adm.patient')}: ${esc(a.ownerName)}`);
-    if (d.email && a.action === 'login_failed') parts.push(`<span dir="ltr">${esc(d.email)}</span>`);
+    if (d.email && (a.action === 'login_failed' || a.action === 'login_locked')) parts.push(`<span dir="ltr">${esc(d.email)}</span>`);
     if (d.role) parts.push(t('role.' + d.role));
     if (d.purpose) parts.push(t('otpp.' + d.purpose));
     if (d.phone) parts.push(`<span dir="ltr">${esc(d.phone)}</span>`);
