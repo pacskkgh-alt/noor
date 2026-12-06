@@ -117,6 +117,12 @@ export class NoorContainer extends DurableObject {
 
 export default {
   async fetch(request, env) {
+    // www.noorpacs.com → noorpacs.com (تحويل دائم مع الحفاظ على المسار)
+    const url = new URL(request.url);
+    if (url.hostname.startsWith('www.')) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
     const stub = env.NOOR.get(env.NOOR.idFromName('main'));
     try {
       return await stub.fetch(request);

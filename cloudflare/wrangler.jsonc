@@ -19,5 +19,10 @@
   "exports": {
     "NoorContainer": { "type": "durable-object", "storage": "sqlite" }
   },
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "noor-files" }]
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "noor-files" }],
+  // النطاق الأساسي + www (يُحوَّل تلقائياً إلى noorpacs.com داخل الكود)
+  "routes": [
+    { "pattern": "noorpacs.com", "custom_domain": true },
+    { "pattern": "www.noorpacs.com", "custom_domain": true }
+  ]
 }
