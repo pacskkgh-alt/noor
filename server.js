@@ -11,6 +11,7 @@ const studies = require('./lib/studies');
 const blob = require('./lib/blob');
 const cost = require('./lib/cost');
 const ai = require('./lib/ai');
+const billing = require('./lib/billing');
 
 const { db, save, uid, UPLOADS } = store;
 // خطأ غير متوقع في طلب واحد لا يجب أن يُسقط الخادم كله
@@ -56,6 +57,7 @@ function parseCookies(req) {
 function publicUser(u) {
   if (!u) return null;
   const { passwordHash, ...rest } = u;
+  if (u.role === 'patient') rest.planStatus = billing.planOf(db, u);
   return rest;
 }
 function log(req, userId, action, details = {}) {
@@ -69,7 +71,9 @@ function shareKey(share) {
   return crypto.createHmac('sha256', store.SECRET).update('share:' + share.id + ':' + share.token).digest('hex').slice(0, 32);
 }
 function shareActive(s) {
-  return !s.revoked && new Date(s.expiresAt) > new Date();
+  if (s.revoked || new Date(s.expiresAt) <= new Date()) return false;
+  // عند تفعيل الدفع: انتهاء خطة المريض يوقف مشاركاته (والملفات تبقى)
+  return billing.shareAllowed(db, s, db.users.find(u => u.id === s.ownerId));
 }
 function storedPath(name) { return path.join(UPLOADS, name); }
 function sendStoredFile(req, res, file, download) {
@@ -432,7 +436,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO, aiEnabled: ai.ENABLED }));
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO, aiEnabled: ai.ENABLED, billing: billing.publicSettings(db) }));
 
 app.patch('/api/auth/me', auth(), (req, res) => {
   const { name, currentPassword, newPassword } = req.body || {};
@@ -452,7 +456,8 @@ function canAccessFile(user, file) {
   if (!user || !live(file)) return false;
   if (file.ownerId === user.id) return true;
   if (user.role === 'doctor' && user.doctor?.verification === 'approved') {
-    return db.shares.some(s => s.doctorId === user.id && shareActive(s) && s.fileIds.includes(file.id));
+    return db.shares.some(s => s.doctorId === user.id && shareActive(s) && s.fileIds.includes(file.id))
+      || (db.opinions || []).some(o => o.doctorId === user.id && o.fileId === file.id && ['requested', 'in_progress', 'done'].includes(o.status));
   }
   return false;
 }
@@ -678,6 +683,9 @@ app.post('/api/shares', auth('patient'), (req, res) => {
   const ids = (Array.isArray(fileIds) ? fileIds : []).filter(id => db.files.some(f => f.id === id && f.ownerId === req.user.id));
   if (!ids.length) return res.status(400).json({ error: 'no_files' });
   if (!['doctor', 'center', 'person'].includes(recipientType)) return res.status(400).json({ error: 'missing_fields' });
+  // المشاركة تتطلب خطة تخزين (عند تفعيل الدفع فقط)
+  const gate = billing.canShare(db, req.user, ids);
+  if (!gate.ok) return res.status(402).json({ error: gate.reason, plan: gate.plan });
 
   let name = recipientName, phone = recipientPhone || '', email = recipientEmail || '';
   if (recipientType === 'doctor') {
@@ -791,8 +799,154 @@ app.get('/api/doctor/inbox', auth('doctor'), (req, res) => {
   res.json({ shares });
 });
 
+// ================= الخطط (التخزين والمشاركة) =================
+app.get('/api/billing', auth('patient'), (req, res) => {
+  res.json({ settings: billing.publicSettings(db), plan: billing.planOf(db, req.user) });
+});
+// الدفع: يُربط لاحقاً ببوابة مويسر. حتى ذلك الحين يرجع «قريباً»
+app.post('/api/billing/checkout', auth('patient'), (req, res) => {
+  const { plan, fileId } = req.body || {};
+  if (!['temp', 'perm'].includes(plan)) return res.status(400).json({ error: 'missing_fields' });
+  if (plan === 'temp' && !db.files.some(f => f.id === fileId && f.ownerId === req.user.id && live(f))) return res.status(400).json({ error: 'no_files' });
+  log(req, req.user.id, 'checkout_requested', { plan });
+  save();
+  return res.status(503).json({ error: 'payment_coming_soon' });
+});
+
+// ================= الرأي الثاني =================
+db.opinions = db.opinions || [];
+const OPINION_HOURS = [24, 48, 72, 120];
+function opinionView(o, forDoctor) {
+  const f = db.files.find(x => x.id === o.fileId);
+  const p = db.users.find(u => u.id === o.patientId), d = db.users.find(u => u.id === o.doctorId);
+  return {
+    ...o, file: f && live(f) ? fileWithExtras(f) : null,
+    patientName: p ? p.name : '—', doctorName: d ? d.name : '—', doctorSpecialty: d?.doctor?.specialty || '',
+    overdue: ['requested', 'in_progress'].includes(o.status) && new Date(o.deadline) < new Date(),
+  };
+}
+app.get('/api/opinions', auth(), (req, res) => {
+  let list = [];
+  if (req.user.role === 'patient') list = db.opinions.filter(o => o.patientId === req.user.id);
+  else if (req.user.role === 'doctor') list = db.opinions.filter(o => o.doctorId === req.user.id && o.status !== 'pending_payment' && o.status !== 'cancelled');
+  res.json({ opinions: list.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(o => opinionView(o, req.user.role === 'doctor')), price: billing.settings(db).prices.opinion, enforce: billing.settings(db).enforce });
+});
+app.post('/api/opinions', auth('patient'), (req, res) => {
+  const { fileId, doctorId, hours, question } = req.body || {};
+  const f = db.files.find(x => x.id === fileId && x.ownerId === req.user.id && live(x));
+  if (!f) return res.status(400).json({ error: 'no_files' });
+  const d = db.users.find(u => u.id === doctorId && u.role === 'doctor' && u.status === 'active' && u.doctor?.verification === 'approved');
+  if (!d) return res.status(400).json({ error: 'doctor_not_found' });
+  const h = OPINION_HOURS.includes(+hours) ? +hours : 72;
+  const s = billing.settings(db);
+  const now = new Date();
+  const o = {
+    id: uid(), patientId: req.user.id, doctorId: d.id, fileId: f.id,
+    question: String(question || '').trim().slice(0, 2000), hours: h,
+    deadline: new Date(now.getTime() + h * 36e5).toISOString(),
+    price: s.prices.opinion, currency: s.currency,
+    // بدون بوابة دفع: الطلب يصل للطبيب مباشرة (مجاني مؤقتاً)
+    status: s.enforce ? 'pending_payment' : 'requested', paid: false,
+    report: null, createdAt: now.toISOString(),
+  };
+  db.opinions.push(o);
+  log(req, req.user.id, 'opinion_requested', { opinionId: o.id, fileId: f.id, title: f.title, doctor: d.name });
+  save();
+  res.json({ opinion: opinionView(o) });
+});
+function myOpinion(req, role) {
+  return db.opinions.find(o => o.id === req.params.id && (role === 'doctor' ? o.doctorId === req.user.id : o.patientId === req.user.id));
+}
+app.post('/api/opinions/:id/cancel', auth('patient'), (req, res) => {
+  const o = myOpinion(req, 'patient');
+  if (!o) return res.status(404).json({ error: 'not_found' });
+  if (!['pending_payment', 'requested'].includes(o.status)) return res.status(400).json({ error: 'opinion_started' });
+  o.status = 'cancelled'; o.updatedAt = new Date().toISOString();
+  log(req, req.user.id, 'opinion_cancelled', { opinionId: o.id });
+  save();
+  res.json({ opinion: opinionView(o) });
+});
+app.post('/api/opinions/:id/accept', auth('doctor'), (req, res) => {
+  const o = myOpinion(req, 'doctor');
+  if (!o || o.status !== 'requested') return res.status(404).json({ error: 'not_found' });
+  o.status = 'in_progress'; o.acceptedAt = new Date().toISOString();
+  log(req, req.user.id, 'opinion_accepted', { opinionId: o.id, ownerId: o.patientId });
+  save();
+  res.json({ opinion: opinionView(o, true) });
+});
+app.post('/api/opinions/:id/decline', auth('doctor'), (req, res) => {
+  const o = myOpinion(req, 'doctor');
+  if (!o || !['requested', 'in_progress'].includes(o.status)) return res.status(404).json({ error: 'not_found' });
+  o.status = 'declined'; o.declineReason = String(req.body.reason || '').slice(0, 500); o.updatedAt = new Date().toISOString();
+  log(req, req.user.id, 'opinion_declined', { opinionId: o.id, ownerId: o.patientId });
+  save();
+  res.json({ opinion: opinionView(o, true) });
+});
+app.post('/api/opinions/:id/report', auth('doctor'), (req, res) => {
+  const o = myOpinion(req, 'doctor');
+  if (!o || !['requested', 'in_progress'].includes(o.status)) return res.status(404).json({ error: 'not_found' });
+  const clip = (v, n = 6000) => String(v || '').trim().slice(0, n);
+  const r = { technique: clip(req.body.technique, 2000), findings: clip(req.body.findings), impression: clip(req.body.impression, 3000), recommendations: clip(req.body.recommendations, 3000) };
+  if (!r.findings || !r.impression) return res.status(400).json({ error: 'missing_fields' });
+  o.report = { ...r, signedBy: req.user.name, specialty: req.user.doctor?.specialty || '', at: new Date().toISOString() };
+  o.status = 'done'; o.completedAt = o.report.at;
+  log(req, req.user.id, 'opinion_completed', { opinionId: o.id, ownerId: o.patientId });
+  save();
+  res.json({ opinion: opinionView(o, true) });
+});
+
 // ================= الأدمن =================
 const admin = auth('admin');
+
+app.get('/api/admin/billing', admin, (req, res) => {
+  const subs = db.users.filter(u => u.role === 'patient' && u.plan && u.plan.type).map(u => ({
+    id: u.id, name: u.name, email: u.email, phone: u.phone, plan: billing.planOf(db, u),
+    fileTitle: u.plan.fileId ? (db.files.find(f => f.id === u.plan.fileId)?.title || '—') : null,
+  }));
+  const s = billing.settings(db);
+  res.json({
+    settings: { ...billing.publicSettings(db), remindDays: s.remindDays, foundersGrantedAt: s.foundersGrantedAt },
+    subscribers: subs,
+    counts: {
+      founders: subs.filter(x => x.plan.source === 'founder').length,
+      perm: subs.filter(x => x.plan.type === 'perm' && x.plan.active).length,
+      temp: subs.filter(x => x.plan.type === 'temp' && x.plan.active).length,
+      expired: subs.filter(x => !x.plan.active).length,
+      patients: db.users.filter(u => u.role === 'patient' && live(u)).length,
+    },
+    opinions: db.opinions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200).map(o => {
+      const v = opinionView(o); return { id: v.id, status: v.status, patientName: v.patientName, doctorName: v.doctorName, fileTitle: v.file?.title || '—', price: v.price, deadline: v.deadline, overdue: v.overdue, createdAt: v.createdAt };
+    }),
+  });
+});
+app.patch('/api/admin/billing', admin, (req, res) => {
+  const s = billing.settings(db);
+  const { prices, tempDays, enforce } = req.body || {};
+  if (prices) for (const k of ['temp', 'perm', 'opinion']) {
+    const v = Number(prices[k]);
+    if (prices[k] !== undefined && Number.isFinite(v) && v >= 0 && v <= 100000) s.prices[k] = Math.round(v);
+  }
+  if (tempDays !== undefined) { const d = parseInt(tempDays, 10); if (d >= 1 && d <= 730) s.tempDays = d; }
+  // لا يُفعَّل الإلزام بالدفع قبل ربط بوابة الدفع (وإلا لن يستطيع أحد المشاركة)
+  if (enforce !== undefined) {
+    if (enforce && !s.gateway) return res.status(400).json({ error: 'gateway_required' });
+    s.enforce = !!enforce;
+  }
+  log(req, req.user.id, 'billing_updated', { prices: s.prices, tempDays: s.tempDays });
+  save();
+  res.json({ settings: billing.publicSettings(db) });
+});
+app.post('/api/admin/users/:id/plan', admin, (req, res) => {
+  const u = db.users.find(x => x.id === req.params.id && x.role === 'patient');
+  if (!u) return res.status(404).json({ error: 'not_found' });
+  const { type, fileId, days } = req.body || {};
+  if (type && !['temp', 'perm'].includes(type)) return res.status(400).json({ error: 'missing_fields' });
+  if (type === 'temp' && !db.files.some(f => f.id === fileId && f.ownerId === u.id && live(f))) return res.status(400).json({ error: 'no_files' });
+  billing.grant(db, u, { type: type || null, fileId, days: days ? Math.min(Math.max(parseInt(days, 10) || 0, 1), 3650) : null, source: 'admin' });
+  log(req, req.user.id, type ? 'plan_granted' : 'plan_removed', { userId: u.id, name: u.name, type: type || null });
+  save();
+  res.json({ plan: billing.planOf(db, u) });
+});
 
 function diskInfo() {
   if (blob.enabled) {
@@ -1143,6 +1297,20 @@ const dropSessionsOf = ids => {
   for (const k of Object.keys(db.sessions)) if (ids.has(db.sessions[k].userId)) { Reflect.deleteProperty(db.sessions, k); n++; }
   return n;
 };
+// المرضى الحاليون (المؤسسون): الخطة الدائمة مجاناً، مرة واحدة
+{
+  const n = billing.grantFounders(db);
+  if (n) { console.log(`🎁 منح الخطة الدائمة لـ ${n} مستخدم مؤسس`); store.save(); }
+}
+// تذكير انتهاء الخطة المؤقتة قبل أسبوع (يظهر داخل الحساب)
+setInterval(() => {
+  const due = billing.dueReminders(db);
+  if (due.length) {
+    due.forEach(u => db.activity.unshift({ id: uid(), userId: u.id, action: 'plan_expiry_reminder', details: { expiresAt: u.plan.expiresAt }, at: new Date().toISOString() }));
+    save();
+  }
+}, 6 * 3600e3).unref();
+
 // كلمة مرور الأدمن من إعدادات Render (NOOR_ADMIN_PASSWORD): تُطبَّق عند كل تشغيل إذا تغيّرت
 if (process.env.NOOR_ADMIN_PASSWORD) {
   const a = db.users.find(u => u.role === 'admin' && u.email === (process.env.NOOR_ADMIN_EMAIL || 'admin@noor.app').toLowerCase());

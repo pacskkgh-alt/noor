@@ -644,10 +644,12 @@ const NAV = {
   patient: [
     { path: '/app/files', view: 'files', icon: 'file', key: 'nav.files' },
     { path: '/app/shares', view: 'shares', icon: 'share', key: 'nav.shares' },
+    { path: '/app/opinions', view: 'opinions', icon: 'stethoscope', key: 'nav.opinions' },
     { path: '/app/profile', view: 'profile', icon: 'user', key: 'nav.profile' },
   ],
   doctor: [
     { path: '/app/inbox', view: 'inbox', icon: 'inbox', key: 'nav.inbox' },
+    { path: '/app/opinions', view: 'opinions', icon: 'note', key: 'nav.opinionsDoc' },
     { path: '/app/profile', view: 'profile', icon: 'user', key: 'nav.profile' },
   ],
   // لوحة الأدمن على الرابط المستقل /admin
@@ -656,6 +658,7 @@ const NAV = {
     { path: '/users', view: 'admin/users', icon: 'users', key: 'nav.users' },
     { path: '/doctors', view: 'admin/doctors', icon: 'shield', key: 'nav.verify' },
     { path: '/centers', view: 'admin/centers', icon: 'hospital', key: 'nav.centers' },
+    { path: '/billing', view: 'admin/billing', icon: 'storage', key: 'nav.billing' },
     { path: '/trash', view: 'admin/trash', icon: 'trash', key: 'nav.trash' },
     { path: '/activity', view: 'admin/activity', icon: 'activity', key: 'nav.activity' },
     { path: '/profile', view: 'profile', icon: 'user', key: 'nav.profile' },
@@ -700,6 +703,7 @@ function renderShell(item) {
     'files': viewFiles, 'shares': viewShares, 'profile': viewProfile, 'inbox': viewInbox,
     'admin': viewAdminOverview, 'admin/users': viewAdminUsers, 'admin/doctors': viewAdminDoctors,
     'admin/centers': viewAdminCenters, 'admin/activity': viewAdminActivity, 'admin/trash': viewAdminTrash,
+    'opinions': viewOpinions, 'admin/billing': viewAdminBilling,
   };
   $('#page-title').textContent = t(item.key);
   if (u.role === 'admin') api('/api/admin/stats').then(s => {
@@ -731,6 +735,7 @@ async function viewFiles(el) {
 
   el.innerHTML = `
     ${pageHead(t('files.title'), t('files.sub'), `<button class="btn btn-primary" id="upload-btn">${icon('upload')} ${t('files.upload')}</button>`)}
+    ${planBanner()}
     <div class="stat-row small" id="file-stats"></div>
     <div class="toolbar">
       <div class="search">${icon('search')}<input id="q" placeholder="${t('files.search')}"></div>
@@ -783,6 +788,7 @@ async function viewFiles(el) {
         <div class="file-actions">
           <button class="icon-btn" data-act="view" title="${t('view')}">${icon('eye')}</button>
           <button class="icon-btn" data-act="share" title="${t('share')}">${icon('share')}</button>
+          ${f.category === 'imaging' || f.kind === 'dicom' || f.kind === 'nifti' ? `<button class="icon-btn" data-act="opinion" title="${t('op.request')}">${icon('stethoscope')}</button>` : ''}
           <button class="icon-btn" data-act="edit" title="${t('edit')}">${icon('edit')}</button>
           <button class="icon-btn danger" data-act="delete" title="${t('delete')}">${icon('trash')}</button>
         </div>
@@ -815,6 +821,7 @@ async function viewFiles(el) {
     ui.cat = c.dataset.cat; $$('.chip', el).forEach(x => x.classList.toggle('active', x === c)); draw();
   };
   $('#upload-btn', el).onclick = () => openUpload();
+  $$('[data-plans]', el).forEach(b => { b.onclick = () => openPlans({ files }); });
   // قرص فُتح محلياً قبل التسجيل: نعرض رفعه مباشرة بعد الدخول
   if (pendingCd && state.user.role === 'patient') {
     const p = pendingCd; pendingCd = null;
@@ -837,6 +844,7 @@ async function viewFiles(el) {
       dicomList: files.filter(x => x.kind === 'dicom').map(x => ({ file: x, url: `/api/files/${x.id}/content` })),
     });
     if (act === 'share') openShare(files, [f.id]);
+    if (act === 'opinion') openOpinionRequest(f);
     if (act === 'edit') openEditFile(f, () => draw());
     if (act === 'delete' && await confirmBox(t('files.confirmDelete', { title: f.title }))) {
       try {
@@ -1452,7 +1460,10 @@ async function openShare(files, preselected = []) {
         },
       });
       showShareResult(share);
-    } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+    } catch (ex) {
+      if (['plan_required', 'plan_expired', 'plan_single_study'].includes(ex.code)) return openPlans({ files, reason: ex.code, fileIds });
+      err.textContent = errMsg(ex); err.hidden = false;
+    }
   };
 }
 
@@ -1618,7 +1629,9 @@ async function viewProfile(el) {
         <label class="field"><span>${t('pf.new')}</span><input name="newPassword" type="password" minlength="8" required dir="ltr"></label>
         <button class="btn btn-outline">${t('pf.change')}</button>
       </form>
-    </div>`;
+    </div>
+    ${u.role === 'patient' ? planCardHtml(u.planStatus) : ''}`;
+  $$('[data-plans]', el).forEach(b => { b.onclick = async () => { const { files } = await api('/api/files'); openPlans({ files }); }; });
   $('#pf-form', el).onsubmit = async e => {
     e.preventDefault();
     try { const { user } = await api('/api/auth/me', { method: 'PATCH', body: { name: e.target.name.value } }); state.user = user; toast(t('saved')); render(); }
@@ -1797,6 +1810,7 @@ async function viewAdminUsers(el) {
         <td>${u.filesCount}</td><td>${fmtSize(u.storage)}</td><td>${fmtDate(u.createdAt)}</td>
         <td class="actions">${u.id === state.user.id ? `<span class="muted small">${t('adm.you')}</span>` : `
           ${u.role !== 'admin' ? `<button class="btn btn-ghost btn-sm" data-act="files" title="${t('adm.userFiles')}">${icon('file')} <span class="hide-sm">${t('adm.userFiles')}</span></button>` : ''}
+          ${u.role === 'patient' ? `<button class="btn btn-ghost btn-sm" data-act="plan" title="${t('bl.grant')}">${icon('storage')} <span class="hide-sm">${planShort(u.planStatus)}</span></button>` : ''}
           <button class="btn btn-ghost btn-sm" data-act="toggle">${u.status === 'active' ? t('adm.suspend') : t('adm.activate')}</button>
           <button class="icon-btn danger" data-act="delete" title="${t('delete')}">${icon('trash')}</button>`}</td>
       </tr>`).join('') || `<tr><td colspan="7" class="muted center">${t('files.noResults')}</td></tr>`;
@@ -1809,6 +1823,7 @@ async function viewAdminUsers(el) {
     const u = users.find(x => x.id === b.closest('tr').dataset.id);
     try {
       if (b.dataset.act === 'files') return openUserFiles(u);
+      if (b.dataset.act === 'plan') return openGrantPlan(u, p => { u.planStatus = p; draw(); });
       if (b.dataset.act === 'toggle') {
         const next = u.status === 'active' ? 'suspended' : 'active';
         if (next === 'suspended' && !await confirmBox(t('adm.confirmSuspend', { name: u.name }), { okText: t('adm.suspend') })) return;
@@ -1820,6 +1835,254 @@ async function viewAdminUsers(el) {
         users.splice(users.indexOf(u), 1); draw(); toast(t('adm.movedToTrash'));
       }
     } catch (ex) { toast(errMsg(ex), 'err'); }
+  };
+}
+
+// ============ الخطط (التخزين والمشاركة) ============
+const sar = n => t('bl.price', { n });
+function planShort(p) {
+  if (!p || !p.type) return t('bl.noPlan');
+  if (!p.active) return t('bl.expiredShort');
+  return p.source === 'founder' ? t('bl.founder') : t('bl.type.' + p.type);
+}
+function planBanner() {
+  const p = state.user && state.user.planStatus;
+  if (!p || !p.type) return '';
+  if (p.active && p.expiringSoon) return `<div class="plan-banner warn">${icon('clock')} <span>${t('bl.expiringSoon', { n: p.daysLeft })}</span><button class="btn btn-sm btn-primary" data-plans>${t('bl.renew')}</button></div>`;
+  if (!p.active) return `<div class="plan-banner bad">${icon('alert')} <span>${t('bl.expiredBanner')}</span><button class="btn btn-sm btn-primary" data-plans>${t('bl.renewUpgrade')}</button></div>`;
+  return '';
+}
+function planCardHtml(p) {
+  const b = state.billing || { prices: {} };
+  const desc = !p || !p.type ? t('bl.noPlanDesc')
+    : !p.active ? t('bl.expiredDesc')
+    : p.source === 'founder' ? t('bl.founderDesc')
+    : p.type === 'perm' ? t('bl.permDesc')
+    : t('bl.tempDesc', { n: p.daysLeft, date: fmtDate(p.expiresAt) });
+  return `<div class="card plan-card">
+    <div class="plan-card-head"><h3>${icon('storage')} ${t('bl.myPlan')}</h3><span class="status ${p && p.active ? 'st-on' : 'st-warn'}">${planShort(p)}</span></div>
+    <p class="muted">${desc}</p>
+    ${!b.enforce ? `<div class="info-box">${icon('sparkle')} ${t('bl.freeNow')}</div>` : ''}
+    ${!(p && p.active && p.type === 'perm') ? `<div class="row-end"><button class="btn btn-primary" data-plans>${t('bl.seePlans')}</button></div>` : ''}
+  </div>`;
+}
+function openPlans({ files = [], reason = null, fileIds = [] } = {}) {
+  const b = state.billing || { prices: { temp: 99, perm: 199 }, tempDays: 90 };
+  const studiesList = files.filter(f => f.category === 'imaging' || f.kind === 'dicom' || f.kind === 'nifti');
+  const pre = fileIds.length === 1 ? fileIds[0] : (studiesList[0] && studiesList[0].id);
+  const m = modal(`
+    <div class="modal-head"><h2>${icon('storage')} ${t('bl.choose')}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <div class="modal-body">
+      ${reason ? `<div class="info-box warn">${icon('lock')} ${t('err.' + reason)}</div>` : `<p class="muted">${t('bl.chooseSub')}</p>`}
+      <div class="plans">
+        <label class="plan-opt"><input type="radio" name="plan" value="temp" checked>
+          <div><b>${t('bl.type.temp')}</b><div class="plan-price">${sar(b.prices.temp)}</div>
+          <ul><li>${t('bl.tempF1')}</li><li>${t('bl.tempF2', { n: Math.round((b.tempDays || 90) / 30) })}</li><li>${t('bl.tempF3')}</li></ul></div></label>
+        <label class="plan-opt best"><input type="radio" name="plan" value="perm">
+          <div><b>${t('bl.type.perm')}</b> <span class="badge">${t('bl.best')}</span><div class="plan-price">${sar(b.prices.perm)}</div>
+          <ul><li>${t('bl.permF1')}</li><li>${t('bl.permF2')}</li><li>${t('bl.permF3')}</li></ul></div></label>
+      </div>
+      <label class="field" id="plan-study"><span>${t('bl.whichStudy')}</span>
+        <select name="fileId">${studiesList.map(f => `<option value="${f.id}" ${f.id === pre ? 'selected' : ''}>${esc(f.title)}</option>`).join('') || `<option value="">${t('bl.noStudies')}</option>`}</select></label>
+      <div class="form-error" id="plan-err" hidden></div>
+      <div class="row-end"><button class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary" id="plan-pay">${icon('lock')} ${t('bl.pay')}</button></div>
+      <p class="muted small center">${t('bl.payNote')}</p>
+    </div>`);
+  const sync = () => { $('#plan-study', m).hidden = $('input[name=plan]:checked', m).value !== 'temp'; };
+  $$('input[name=plan]', m).forEach(r => { r.onchange = sync; });
+  sync();
+  $('#plan-pay', m).onclick = async () => {
+    const err = $('#plan-err', m); err.hidden = true;
+    const plan = $('input[name=plan]:checked', m).value;
+    try { await api('/api/billing/checkout', { method: 'POST', body: { plan, fileId: $('select[name=fileId]', m).value } }); }
+    catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+  };
+}
+function openGrantPlan(u, onDone) {
+  const p = u.planStatus || {};
+  const m = modal(`
+    <div class="modal-head"><h2>${icon('storage')} ${t('bl.grantFor', { name: esc(u.name) })}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <form class="modal-body" id="gp-form">
+      <p class="muted">${t('bl.current')}: <b>${planShort(p)}</b>${p.expiresAt ? ' — ' + t('bl.until', { date: fmtDate(p.expiresAt) }) : ''}</p>
+      <label class="field"><span>${t('bl.plan')}</span><select name="type">
+        <option value="perm">${t('bl.type.perm')}</option><option value="temp">${t('bl.type.temp')}</option><option value="">${t('bl.remove')}</option></select></label>
+      <label class="field" id="gp-file"><span>${t('bl.whichStudy')}</span><select name="fileId"><option value="">…</option></select></label>
+      <label class="field"><span>${t('bl.days')} <small class="muted">(${t('bl.daysHint')})</small></span><input name="days" type="number" min="1" max="3650" dir="ltr"></label>
+      <div class="form-error" hidden></div>
+      <div class="row-end"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${t('save')}</button></div>
+    </form>`);
+  const f = $('#gp-form', m);
+  api('/api/admin/users/' + u.id + '/files').then(({ files }) => {
+    f.fileId.innerHTML = files.map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('') || `<option value="">${t('bl.noStudies')}</option>`;
+  }).catch(() => {});
+  const sync = () => { $('#gp-file', m).hidden = f.type.value !== 'temp'; };
+  f.type.onchange = sync; sync();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const er = $('.form-error', m); er.hidden = true;
+    try {
+      const { plan } = await api('/api/admin/users/' + u.id + '/plan', { method: 'POST', body: { type: f.type.value, fileId: f.fileId.value, days: f.days.value } });
+      closeModal(); toast(t('saved')); onDone(plan);
+    } catch (ex) { er.textContent = errMsg(ex); er.hidden = false; }
+  };
+}
+
+async function viewAdminBilling(el) {
+  const d = await api('/api/admin/billing');
+  const s = d.settings, c = d.counts;
+  el.innerHTML = `
+    ${pageHead(t('nav.billing'), t('bl.adminSub'))}
+    <div class="stat-row">
+      ${[['users', c.patients, 'bl.patients'], ['shield', c.founders, 'bl.founders'], ['storage', c.perm, 'bl.type.perm'], ['clock', c.temp, 'bl.type.temp'], ['alert', c.expired, 'bl.expiredShort']].map(([i, n, k]) => `
+        <div class="stat"><div class="stat-ic">${icon(i)}</div><div><b>${n}</b><small>${t(k)}</small></div></div>`).join('')}
+    </div>
+    <div class="grid-2 cards-2">
+      <form class="card" id="bl-form">
+        <h3>${t('bl.prices')}</h3>
+        <div class="grid-2">
+          <label class="field"><span>${t('bl.type.temp')} (${s.currency})</span><input name="temp" type="number" min="0" value="${s.prices.temp}" dir="ltr"></label>
+          <label class="field"><span>${t('bl.type.perm')} (${s.currency})</span><input name="perm" type="number" min="0" value="${s.prices.perm}" dir="ltr"></label>
+          <label class="field"><span>${t('op.title')} (${s.currency})</span><input name="opinion" type="number" min="0" value="${s.prices.opinion}" dir="ltr"></label>
+          <label class="field"><span>${t('bl.tempDays')}</span><input name="tempDays" type="number" min="1" value="${s.tempDays}" dir="ltr"></label>
+        </div>
+        <button class="btn btn-primary">${t('save')}</button>
+      </form>
+      <div class="card">
+        <h3>${t('bl.enforceTitle')}</h3>
+        <p><span class="status ${s.enforce ? 'st-on' : 'st-warn'}">${s.enforce ? t('bl.enforceOn') : t('bl.enforceOff')}</span></p>
+        <p class="muted small">${t('bl.enforceNote')}</p>
+        <label class="check"><input type="checkbox" id="bl-enforce" ${s.enforce ? 'checked' : ''} ${s.gatewayReady ? '' : 'disabled'}> <span>${t('bl.enforceToggle')}</span></label>
+        ${s.foundersGrantedAt ? `<p class="muted small">${t('bl.foundersAt', { date: fmtDate(s.foundersGrantedAt), n: c.founders })}</p>` : ''}
+      </div>
+    </div>
+    <div class="card">
+      <h3>${t('bl.subscribers')}</h3>
+      <div class="table-wrap"><table class="table"><thead><tr><th>${t('f.name')}</th><th>${t('bl.plan')}</th><th>${t('bl.source')}</th><th>${t('bl.expires')}</th></tr></thead><tbody>
+        ${d.subscribers.map(x => `<tr><td><b>${esc(x.name)}</b><small class="muted" dir="ltr"> ${esc(x.email || x.phone || '')}</small></td>
+          <td><span class="status ${x.plan.active ? 'st-on' : 'st-off'}">${t('bl.type.' + x.plan.type)}</span>${x.fileTitle ? `<small class="muted"> — ${esc(x.fileTitle)}</small>` : ''}</td>
+          <td>${t('bl.src.' + (x.plan.source || 'admin'))}</td><td>${x.plan.expiresAt ? fmtDate(x.plan.expiresAt) : t('bl.forever')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted center">—</td></tr>`}
+      </tbody></table></div>
+      <p class="muted small">${t('bl.grantHint')}</p>
+    </div>
+    <div class="card">
+      <h3>${t('op.title')}</h3>
+      <div class="table-wrap"><table class="table"><thead><tr><th>${t('op.patient')}</th><th>${t('op.doctor')}</th><th>${t('op.study')}</th><th>${t('op.status')}</th><th>${t('op.deadline')}</th></tr></thead><tbody>
+        ${d.opinions.map(o => `<tr><td>${esc(o.patientName)}</td><td>${esc(o.doctorName)}</td><td>${esc(o.fileTitle)}</td>
+          <td><span class="status ${opStatusClass(o.status)}">${t('op.st.' + o.status)}</span>${o.overdue ? ` <span class="status st-off">${t('op.overdue')}</span>` : ''}</td><td>${fmtDate(o.deadline, true)}</td></tr>`).join('') || `<tr><td colspan="5" class="muted center">—</td></tr>`}
+      </tbody></table></div>
+    </div>`;
+  $('#bl-form', el).onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api('/api/admin/billing', { method: 'PATCH', body: { prices: { temp: f.temp.value, perm: f.perm.value, opinion: f.opinion.value }, tempDays: f.tempDays.value } }); toast(t('saved')); }
+    catch (ex) { toast(errMsg(ex), 'err'); }
+  };
+  $('#bl-enforce', el).onchange = async e => {
+    try { await api('/api/admin/billing', { method: 'PATCH', body: { enforce: e.target.checked } }); toast(t('saved')); }
+    catch (ex) { e.target.checked = !e.target.checked; toast(errMsg(ex), 'err'); }
+  };
+}
+
+// ============ الرأي الثاني ============
+const opStatusClass = s => ({ done: 'st-on', in_progress: 'st-warn', requested: 'st-warn', pending_payment: 'st-warn', declined: 'st-off', cancelled: 'st-off' }[s] || '');
+async function openOpinionRequest(f) {
+  const [{ doctors }, info] = await Promise.all([api('/api/doctors'), api('/api/opinions')]);
+  const m = modal(`
+    <div class="modal-head"><h2>${icon('stethoscope')} ${t('op.request')}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <form class="modal-body" id="op-form">
+      <p class="muted">${t('op.intro')}</p>
+      <div class="kv"><span>${t('op.study')}</span><b>${esc(f.title)}</b></div>
+      <label class="field"><span>${t('op.doctor')}</span><select name="doctorId" required>
+        <option value="">${t('op.pickDoctor')}</option>${doctors.map(d => `<option value="${d.id}">${esc(d.name)} — ${esc(d.specialty || '')}</option>`).join('')}</select></label>
+      <label class="field"><span>${t('op.deadline')}</span><select name="hours">${[24, 48, 72, 120].map(h => `<option value="${h}" ${h === 72 ? 'selected' : ''}>${t('op.hours', { n: h })}</option>`).join('')}</select></label>
+      <label class="field"><span>${t('op.question')}</span><textarea name="question" rows="4" placeholder="${t('op.questionPh')}"></textarea></label>
+      <div class="info-box">${icon('lock')} ${info.enforce ? t('op.priceLine', { n: info.price }) : t('op.freeNow', { n: info.price })}</div>
+      <div class="form-error" hidden></div>
+      <div class="row-end"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${t('op.send')}</button></div>
+    </form>`);
+  const form = $('#op-form', m);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const er = $('.form-error', m); er.hidden = true;
+    if (!form.doctorId.value) { er.textContent = t('sh.errDoctor'); er.hidden = false; return; }
+    try {
+      await api('/api/opinions', { method: 'POST', body: { fileId: f.id, doctorId: form.doctorId.value, hours: form.hours.value, question: form.question.value } });
+      closeModal(); toast(t('op.sent')); go('/app/opinions');
+    } catch (ex) { er.textContent = errMsg(ex); er.hidden = false; }
+  };
+}
+
+function opinionReportHtml(r) {
+  if (!r) return '';
+  const sec = (k, v) => v ? `<h4>${t('op.r.' + k)}</h4><p class="pre">${esc(v)}</p>` : '';
+  return `<div class="op-report">${sec('technique', r.technique)}${sec('findings', r.findings)}${sec('impression', r.impression)}${sec('recommendations', r.recommendations)}
+    <p class="muted small">${t('op.signed', { name: esc(r.signedBy), sp: esc(r.specialty || ''), date: fmtDate(r.at, true) })}</p></div>`;
+}
+
+async function viewOpinions(el) {
+  const doctor = state.user.role === 'doctor';
+  const draw = async () => {
+    const { opinions } = await api('/api/opinions');
+    el.innerHTML = `
+      ${pageHead(t(doctor ? 'nav.opinionsDoc' : 'nav.opinions'), t(doctor ? 'op.subDoc' : 'op.sub'))}
+      ${opinions.length ? `<div class="op-list">${opinions.map(o => `
+        <article class="card op-card" data-id="${o.id}">
+          <div class="op-head">
+            <div><b>${esc(o.file ? o.file.title : '—')}</b>
+              <small class="muted">${doctor ? t('op.from', { name: esc(o.patientName) }) : t('op.to', { name: esc(o.doctorName), sp: esc(o.doctorSpecialty) })} • ${fmtDate(o.createdAt, true)}</small></div>
+            <div class="row-gap"><span class="status ${opStatusClass(o.status)}">${t('op.st.' + o.status)}</span>${o.overdue ? `<span class="status st-off">${t('op.overdue')}</span>` : ''}</div>
+          </div>
+          ${['requested', 'in_progress'].includes(o.status) ? `<small class="muted">${icon('clock')} ${t('op.dueBy', { date: fmtDate(o.deadline, true) })}</small>` : ''}
+          ${o.question ? `<div class="op-q"><small class="muted">${t('op.question')}</small><p class="pre">${esc(o.question)}</p></div>` : ''}
+          ${o.status === 'declined' && o.declineReason ? `<p class="muted">${t('op.declinedWhy')}: ${esc(o.declineReason)}</p>` : ''}
+          ${o.status === 'done' ? opinionReportHtml(o.report) : ''}
+          <div class="row-end">
+            ${o.file ? `<button class="btn btn-ghost btn-sm" data-op="view">${icon('eye')} ${t('view')}</button>` : ''}
+            ${!doctor && ['pending_payment', 'requested'].includes(o.status) ? `<button class="btn btn-ghost btn-sm" data-op="cancel">${t('op.cancel')}</button>` : ''}
+            ${doctor && o.status === 'requested' ? `<button class="btn btn-ghost btn-sm" data-op="decline">${t('op.decline')}</button><button class="btn btn-primary btn-sm" data-op="accept">${t('op.accept')}</button>` : ''}
+            ${doctor && o.status === 'in_progress' ? `<button class="btn btn-ghost btn-sm" data-op="decline">${t('op.decline')}</button><button class="btn btn-primary btn-sm" data-op="report">${icon('edit')} ${t('op.writeReport')}</button>` : ''}
+          </div>
+        </article>`).join('')}</div>`
+      : emptyState('stethoscope', t(doctor ? 'op.emptyDoc' : 'op.empty'), t(doctor ? 'op.emptyDocSub' : 'op.emptySub'))}`;
+    el.onclick = async e => {
+      const b = e.target.closest('[data-op]'); if (!b) return;
+      const o = opinions.find(x => x.id === b.closest('.op-card').dataset.id);
+      try {
+        if (b.dataset.op === 'view') return openFileViewer(o.file, { url: `/api/files/${o.file.id}/content`, canDownload: !doctor, notes: false, viewerMode: doctor ? 'full' : 'simple' });
+        if (b.dataset.op === 'cancel' && await confirmBox(t('op.confirmCancel'))) { await api(`/api/opinions/${o.id}/cancel`, { method: 'POST' }); draw(); }
+        if (b.dataset.op === 'accept') { await api(`/api/opinions/${o.id}/accept`, { method: 'POST' }); toast(t('op.accepted')); draw(); }
+        if (b.dataset.op === 'decline') {
+          const reason = prompt(t('op.declinePrompt'));
+          if (reason === null) return;
+          await api(`/api/opinions/${o.id}/decline`, { method: 'POST', body: { reason } }); draw();
+        }
+        if (b.dataset.op === 'report') openOpinionReport(o, draw);
+      } catch (ex) { toast(errMsg(ex), 'err'); }
+    };
+  };
+  await draw();
+}
+
+function openOpinionReport(o, onDone) {
+  const m = modal(`
+    <div class="modal-head"><h2>${icon('edit')} ${t('op.writeReport')}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <form class="modal-body" id="or-form">
+      <div class="kv"><span>${t('op.study')}</span><b>${esc(o.file ? o.file.title : '—')}</b></div>
+      ${o.question ? `<div class="info-box">${icon('help')} ${esc(o.question)}</div>` : ''}
+      ${['technique', 'findings', 'impression', 'recommendations'].map(k => `
+        <label class="field"><span>${t('op.r.' + k)}${k === 'findings' || k === 'impression' ? ' *' : ` <small class="muted">(${t('f.optional')})</small>`}</span>
+        <textarea name="${k}" rows="${k === 'findings' ? 6 : 3}" ${k === 'findings' || k === 'impression' ? 'required' : ''}></textarea></label>`).join('')}
+      <div class="form-error" hidden></div>
+      <div class="row-end"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${icon('check')} ${t('op.submitReport')}</button></div>
+    </form>`, { wide: true });
+  const f = $('#or-form', m);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const er = $('.form-error', m); er.hidden = true;
+    try {
+      await api(`/api/opinions/${o.id}/report`, { method: 'POST', body: Object.fromEntries(new FormData(f)) });
+      closeModal(); toast(t('op.reportSent')); onDone();
+    } catch (ex) { er.textContent = errMsg(ex); er.hidden = false; }
   };
 }
 
@@ -2272,7 +2535,7 @@ async function renderSharePage(token) {
 (async () => {
   try {
     const me = await api('/api/auth/me');
-    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo; state.aiEnabled = !!me.aiEnabled;
+    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo; state.aiEnabled = !!me.aiEnabled; state.billing = me.billing || null;
     // قفل الأمان: شريط ظاهر للجميع عندما تكون المنصة في وضع الصيانة
     if (me.maintenance) {
       const bar = document.createElement('div');
