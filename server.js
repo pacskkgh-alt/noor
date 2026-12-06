@@ -204,7 +204,7 @@ const webTickets = new Map();
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOADS,
-    filename: (req, f, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(f.originalname).toLowerCase()),
+    filename: (req, f, cb) => cb(null, crypto.randomBytes(16).toString('hex') + (/\.nii\.gz$/i.test(f.originalname) ? '.nii.gz' : path.extname(f.originalname).toLowerCase())),
   }),
   limits: { fileSize: 500 * 1024 * 1024, files: 3000 },
   fileFilter: (req, f, cb) => {
@@ -507,7 +507,7 @@ app.post('/api/files', auth('patient'), upload.fields([{ name: 'files', maxCount
 
     for (const { f, kind } of singles) {
       const file = {
-        id: uid(), ownerId: req.user.id, title: nameFor(f.originalname), category: cat,
+        id: uid(), ownerId: req.user.id, title: nameFor(f.originalname), category: kind === 'nifti' ? 'imaging' : cat,
         examDate: examDate || '', center: center || '', notes: notes || '',
         originalName: f.originalname, storedName: f.filename, mime: media.MIME[path.extname(f.filename)] || f.mimetype,
         size: f.size, originalSize: f.size, kind, createdAt: now,

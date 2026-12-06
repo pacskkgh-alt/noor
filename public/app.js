@@ -153,7 +153,7 @@ const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="
 const logo = (size = 36) => `<img src="/logo.svg" width="${size}" height="${size}" alt="">`;
 
 const CATS = ['imaging', 'lab', 'report', 'prescription', 'other'];
-const kindIcon = k => ({ pdf: 'pdf', image: 'image', dicom: 'dicom', video: 'video' }[k] || 'file');
+const kindIcon = k => ({ pdf: 'pdf', image: 'image', dicom: 'dicom', nifti: 'dicom', video: 'video' }[k] || 'file');
 
 // ============ التوجيه ============
 function go(path) { if (location.hash !== '#' + path) location.hash = path; else render(); }
@@ -202,6 +202,7 @@ async function render() {
   }
   if (route === '/') return renderLanding();
   if (route === '/terms') return renderTerms();
+  if (route === '/cd') return renderLocalCd();
   if (state.user && state.user.role === 'admin') { location.href = '/admin#/overview'; return; }
   if (route === '/login' || route === '/register') {
     if (state.user) return go(homeFor(state.user));
@@ -239,6 +240,7 @@ function renderLanding() {
           <button class="btn btn-primary btn-lg" data-go="/register">${t('land.cta')}</button>
           <button class="btn btn-outline btn-lg" data-go="/login">${t('auth.login')}</button>
         </div>
+        <button class="cd-cta" data-go="/cd">${icon('dicom')}<span><b>${t('cd.cta')}</b><small>${t('cd.ctaSub')}</small></span></button>
         <div class="hero-trust">${icon('lock')} ${t('land.trust')}</div>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -365,6 +367,92 @@ function renderAuth(isRegister) {
     } catch (ex) {
       err.textContent = errMsg(ex); err.hidden = false;
     } finally { btn.disabled = false; }
+  };
+}
+
+// ============ فتح قرص الأشعة داخل المتصفح (بدون حساب وبدون رفع) ============
+let pendingCd = null; // ملفات قرص فُتح محلياً وينتظر الحفظ بعد التسجيل
+
+function renderLocalCd() {
+  const app = $('#app');
+  window.NoorProViewer?.dispose?.();
+  app.innerHTML = `<div class="landing cd-page">
+    ${publicHeader()}
+    <main class="cd-main">
+      <h1>${icon('dicom')} ${t('cd.title')}</h1>
+      <p class="lead">${t('cd.lead')}</p>
+      <div class="cd-pick">
+        <label class="dropzone" id="cd-dz">
+          <input type="file" id="cd-folder" webkitdirectory multiple>
+          <div class="dz-ic">${icon('dicom')}</div>
+          <b>${t('cd.pickFolder')}</b>
+          <small class="muted">${t('cd.pickFolderSub')}</small>
+        </label>
+        <label class="folder-pick">
+          <input type="file" id="cd-files" multiple>
+          ${icon('file')} <span><b>${t('cd.pickFiles')}</b><small class="muted">${t('cd.pickFilesSub')}</small></span>
+        </label>
+      </div>
+      <div class="info-box">${icon('lock')} ${t('cd.private')}</div>
+      <div class="form-error" id="cd-err" hidden></div>
+    </main>
+    <footer class="pub-footer">${logo(24)} <span>© 2026 ${t('brand')}</span></footer>
+  </div>`;
+  const open = async (list, folder) => {
+    const files = [...list];
+    if (!files.length) return;
+    const err = $('#cd-err', app); err.hidden = true;
+    const main = $('.cd-main', app);
+    main.insertAdjacentHTML('beforeend', `<div class="loading" id="cd-loading"><span class="spinner"></span> <span id="cd-prog">${t('cd.reading')}</span></div>`);
+    const pro = await loadProViewer();
+    if (!pro || !pro.openLocal) { $('#cd-loading', app)?.remove(); err.textContent = t('cd.noViewer'); err.hidden = false; return; }
+    let res;
+    try { res = await pro.openLocal(files, { onProgress: (d, n) => { const p = $('#cd-prog', app); if (p) p.textContent = t('cd.readingN', { d, n }); } }); }
+    catch (e) { console.error(e); res = { series: [] }; }
+    $('#cd-loading', app)?.remove();
+    if (!res.series.length) { err.textContent = t('cd.none'); err.hidden = false; return; }
+    showLocalViewer(files, folder, res);
+  };
+  $('#cd-folder', app).onchange = e => open(e.target.files, true);
+  $('#cd-files', app).onchange = e => open(e.target.files, false);
+  const dz = $('#cd-dz', app);
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', async e => { const r = await filesFromDrop(e.dataTransfer); open(r.files, r.folder); });
+}
+
+function showLocalViewer(files, folder, res) {
+  const app = $('#app');
+  const total = res.series.reduce((a, s) => a + Math.max(s.sliceCount || 1, s.frames || 1), 0);
+  app.innerHTML = `<div class="cd-viewer">
+    <header class="cd-bar">
+      <a class="brand" href="#/">${logo(30)}</a>
+      <div class="cd-bar-title"><b>${esc(res.patient || t('cd.title'))}</b><small class="muted">${t('cd.summary', { s: res.series.length, n: total })}${res.skipped ? ' • ' + t('cd.skipped', { n: res.skipped }) : ''}</small></div>
+      <span class="badge cd-local">${icon('lock')} ${t('cd.localBadge')}</span>
+      <div class="row-gap">
+        <button class="btn btn-primary btn-sm" id="cd-save">${icon('upload')} <span class="hide-sm">${t('cd.save')}</span></button>
+        <button class="btn btn-ghost btn-sm" id="cd-close">${icon('x')} <span class="hide-sm">${t('cd.close')}</span></button>
+      </div>
+    </header>
+    <div class="viewer-stage cd-stage" id="cd-stage"></div>
+  </div>`;
+  const stage = $('#cd-stage', app);
+  const main = res.series.reduce((best, s, i) => (Math.max(s.sliceCount, s.frames) > Math.max(res.series[best].sliceCount, res.series[best].frames) ? i : best), 0);
+  window.NoorProViewer.mount(stage, { t, mode: 'full', series: res.series, index: main, stripCount: res.series.length })
+    .catch(e => { console.error(e); stage.innerHTML = `<div class="viewer-msg">${t('cd.none')}</div>`; });
+  const close = () => { window.NoorProViewer.dispose(); window.NoorProViewer.disposeLocal?.(); };
+  $('#cd-close', app).onclick = () => { close(); renderLocalCd(); };
+  $('#cd-save', app).onclick = async () => {
+    // الحفظ في الحساب يتطلب التسجيل في المنصة
+    if (state.user && state.user.role === 'patient') {
+      openUploadModal(() => {}, { files, folder: true });
+      return;
+    }
+    if (state.user) { toast(t('cd.patientOnly'), 'err'); return; }
+    if (!(await confirmBox(t('cd.needAccount'), { danger: false, okText: t('auth.register') }))) return;
+    pendingCd = { files, folder: true };
+    close();
+    go('/register');
   };
 }
 
@@ -727,6 +815,11 @@ async function viewFiles(el) {
     ui.cat = c.dataset.cat; $$('.chip', el).forEach(x => x.classList.toggle('active', x === c)); draw();
   };
   $('#upload-btn', el).onclick = () => openUpload();
+  // قرص فُتح محلياً قبل التسجيل: نعرض رفعه مباشرة بعد الدخول
+  if (pendingCd && state.user.role === 'patient') {
+    const p = pendingCd; pendingCd = null;
+    setTimeout(() => openUploadModal(created => { for (const c of created) { const i = files.findIndex(x => x.id === c.id); if (i >= 0) files[i] = c; else files.push(c); } draw(); }, p), 300);
+  }
   $('#sel-clear', el).onclick = () => { ui.selected.clear(); draw(); drawSel(); };
   $('#sel-share', el).onclick = () => openShare(files, [...ui.selected]);
 
@@ -778,11 +871,12 @@ function savedLine(f) {
 // ---- نافذة الرفع: اختيار ← مراجعة وموافقة ← رفع مع حالة لكل ملف ----
 const UP_EXT = {
   pdf: 'pdf', jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', gif: 'image',
-  mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', dcm: 'dicom', dicom: 'dicom',
+  mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', dcm: 'dicom', dicom: 'dicom', nii: 'nifti',
 };
 async function detectClientKind(file) {
   const name = file.name || '';
   if (name.toUpperCase() === 'DICOMDIR') return 'ignore';
+  if (/\.nii\.gz$/i.test(name)) return 'nifti';
   // المحتوى أولاً: بعض الأقراص تسمّي صور الأشعة بامتدادات مضللة (مثل HELPRU.PDF)
   if (file.size > 132) {
     try { if (await file.slice(128, 132).text() === 'DICM') return 'dicom'; } catch {}
@@ -832,7 +926,7 @@ function makeBatches(files, maxCount = 40, maxBytes = 40 * 1024 * 1024) {
   return batches;
 }
 
-async function openUploadModal(onDone) {
+async function openUploadModal(onDone, initial = null) {
   const centers = await getCenters().catch(() => []);
   const needTerms = !state.user.termsAcceptedAt;
   const items = []; // { id, kind, files[], attachments[], ignored, name, size, url, state: 'ready'|'skip'|'uploading'|'done'|'error', note }
@@ -891,7 +985,7 @@ async function openUploadModal(onDone) {
   function thumb(it) {
     if (it.kind === 'image') return `<img src="${it.url}" alt="">`;
     if (it.kind === 'video') return `<video src="${it.url}#t=0.5" muted preload="metadata" playsinline></video>`;
-    return icon(it.kind === 'dicom' ? 'dicom' : it.kind === 'pdf' ? 'pdf' : 'file');
+    return icon(kindIcon(it.kind));
   }
   function statusHtml(it) {
     if (it.state === 'skip') return `<span class="st-icon bad" title="${esc(it.note)}">${icon('x')}</span>`;
@@ -967,6 +1061,7 @@ async function openUploadModal(onDone) {
     drawList();
   }
 
+  if (initial && initial.files && initial.files.length) addFiles(initial.files, !!initial.folder);
   $('#up-input', m).onchange = e => { addFiles(e.target.files); e.target.value = ''; };
   $('#up-folder', m).onchange = e => { addFiles(e.target.files, true); e.target.value = ''; };
   const dz = $('#dz', m);
@@ -1089,7 +1184,7 @@ async function openUploadModal(onDone) {
       it.state = 'uploading'; it.pct = 0; it.progressText = ''; drawList();
       const meta = {
         title: title && todo.length > 1 ? (it.kind === 'dicom' ? title : `${title} — ${it.name}`) : title,
-        category: it.kind === 'dicom' ? 'imaging' : fdv.get('category'),
+        category: it.kind === 'dicom' || it.kind === 'nifti' ? 'imaging' : fdv.get('category'),
         examDate: fdv.get('examDate') || '', center: fdv.get('center') || '', notes: fdv.get('notes') || '',
         acceptTerms: termsBox && termsBox.checked ? '1' : '',
         anonymized: it.kind === 'dicom' && anonBox.checked ? '1' : '',
@@ -1221,6 +1316,17 @@ function openFileViewer(f, { url, canDownload = true, notes = false, doctorMode 
       if (!pro) return basic();
       pro.mount(stage, { t, mode: viewerMode, series, index: main, stripCount: own.length })
         .catch(e => { console.error(e); basic(); });
+    });
+  } else if (f.kind === 'nifti') {
+    stage.innerHTML = `<div class="viewer-msg"><span class="spinner"></span> ${t('viewer.loading')}</div>`;
+    loadProViewer().then(async pro => {
+      if (!stage.isConnected) return;
+      if (!pro) { stage.innerHTML = `<div class="viewer-msg">${t('cd.noViewer')}</div>`; return; }
+      try {
+        const s = await pro.openNiftiUrl(url, f.title);
+        if (!stage.isConnected) return;
+        await pro.mount(stage, { t, mode: viewerMode, series: [s], index: 0, stripCount: 1 });
+      } catch (e) { console.error(e); stage.innerHTML = `<div class="viewer-msg">${t('cd.niftiFailed')}</div>`; }
     });
   } else {
     window.NoorViewer.mount(stage, { url, kind: f.kind, t, sliceCount: f.sliceCount || 1 });

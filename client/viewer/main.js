@@ -8,6 +8,8 @@ import { init as dicomImageLoaderInit } from '@cornerstonejs/dicom-image-loader'
 import * as csTools from '@cornerstonejs/tools';
 import './viewer.css';
 import { buildAiPayload } from './ai.js';
+import { localSeries, disposeLocal } from './local.js';
+import { loadNifti } from './nifti.js';
 
 const {
   ToolGroupManager, Enums: ToolEnums, addTool, annotation,
@@ -141,6 +143,7 @@ class ProViewer {
 
   // كل مقطع ملف مستقل، أو ملف واحد متعدد الإطارات (frame يجب أن يكون آخر معامل في الرابط)
   imageIdsFor(s) {
+    if (s.imageIds) return s.imageIds; // ملفات محلية أو NIfTI
     const n = Math.max(1, s.sliceCount || 1);
     if (n === 1 && (s.frames || 1) > 1) {
       const base = new URL(s.urlFor(0), location.href).href;
@@ -409,7 +412,7 @@ class ProViewer {
     pane.querySelector('.pv-loading').hidden = false;
     pane.querySelector('.pv-err').hidden = true;
     try {
-      await vp.setStack(imageIds, 0);
+      await vp.setStack(imageIds, s.startMiddle ? Math.floor(imageIds.length / 2) : 0);
       vp.render();
       const el = vp.element;
       const upd = () => this.updateOverlay(i);
@@ -875,4 +878,12 @@ async function aiPayload(series, opts) {
   const idsOf = ProViewer.prototype.imageIdsFor;
   return buildAiPayload(series.map(s => ({ title: s.title, imageIds: idsOf.call(null, s) })), opts);
 }
-window.NoorProViewer = { mount, dispose, measurementCount, aiPayload };
+// فتح ملفات من جهاز المستخدم (قرص أشعة، DICOM، NIfTI) بدون رفع
+async function openLocal(files, opts) { await initOnce(); return localSeries(files, opts); }
+async function openNiftiUrl(url, name) {
+  await initOnce();
+  const r = await fetch(url, { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('load_failed');
+  return loadNifti(await r.arrayBuffer(), { name });
+}
+window.NoorProViewer = { mount, dispose, measurementCount, aiPayload, openLocal, openNiftiUrl, disposeLocal };

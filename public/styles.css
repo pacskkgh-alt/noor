@@ -702,3 +702,24 @@ body.embedded .modal-viewer { max-width: none; width: 100vw; height: 100vh; max-
 .ai-series { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
 .check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; line-height: 1.7; }
 .check input { margin-top: 5px; }
+
+/* ============ فتح قرص الأشعة محلياً ============ */
+.cd-cta { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 14px 18px; border-radius: 14px; border: 1.5px dashed var(--teal); background: var(--teal-xl); color: var(--teal-d); cursor: pointer; font: inherit; text-align: start; max-width: 460px; transition: background .15s; }
+.cd-cta:hover { background: var(--teal-l); }
+.cd-cta > svg { width: 30px; height: 30px; flex: none; }
+.cd-cta b { display: block; font-size: 16px; }
+.cd-cta small { display: block; color: var(--muted); margin-top: 2px; }
+.cd-main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+.cd-main h1 { display: flex; align-items: center; gap: 10px; font-size: 28px; margin: 0 0 8px; }
+.cd-main h1 svg { width: 30px; height: 30px; color: var(--teal); }
+.cd-pick { display: grid; gap: 12px; margin: 22px 0 16px; }
+.cd-pick .dropzone { min-height: 190px; }
+.cd-main .loading { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 20px; }
+.cd-viewer { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0B1820; z-index: 50; }
+.cd-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.cd-bar-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cd-bar-title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-local { background: var(--teal-l); color: var(--teal-d); display: inline-flex; gap: 5px; align-items: center; }
+.cd-local svg { width: 14px; height: 14px; }
+.cd-stage { flex: 1; min-height: 0; position: relative; }
+@media (max-width: 640px) { .cd-local { display: none; } .cd-main h1 { font-size: 22px; } }
