@@ -1,5 +1,5 @@
 /* عارض الأشعة الاحترافي */
-.pv { --pv-bg: #05090C; --pv-bar: #0F1E28; --pv-btn: #1A2E3B; --pv-btn-h: #24404F; --pv-on: #0E8C93; --pv-text: #D4E2E8; --pv-dim: #7F99A6; --pv-gold: #F5B83D;
+.pv { --pv-bg: #05090C; --pv-bar: #0F1E28; --pv-btn: #1A2E3B; --pv-btn-h: #24404F; --pv-on: #1E6FD9; --pv-text: #D4E2E8; --pv-dim: #7F99A6; --pv-gold: #F5B83D;
   position: relative; flex: 1; min-height: 0; min-width: 0; width: 100%; display: flex; flex-direction: column; background: var(--pv-bg); color: var(--pv-text); outline: none; font-family: inherit; }
 .pv-bar { min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; background: var(--pv-bar); scrollbar-width: thin; align-items: center; flex: none; }
 .pv-group { display: flex; gap: 3px; align-items: center; padding-inline-end: 6px; border-inline-end: 1px solid #22394A; flex: none; }
@@ -47,7 +47,7 @@
 .pv-err { position: absolute; inset: 0; display: grid; place-items: center; z-index: 4; color: var(--pv-text); padding: 20px; text-align: center; font-size: 14px; }
 .pv-err[hidden] { display: none; }
 .pv-msg { margin: auto; color: #C9D6DD; display: flex; gap: 10px; align-items: center; padding: 30px; }
-.pv-spin { width: 22px; height: 22px; border: 3px solid rgba(255, 255, 255, .15); border-top-color: #14A3A8; border-radius: 50%; animation: pv-spin .8s linear infinite; display: inline-block; }
+.pv-spin { width: 22px; height: 22px; border: 3px solid rgba(255, 255, 255, .15); border-top-color: #3B8CF0; border-radius: 50%; animation: pv-spin .8s linear infinite; display: inline-block; }
 @keyframes pv-spin { to { transform: rotate(360deg); } }
 .pv-toast { position: absolute; z-index: 6; bottom: 16px; left: 50%; transform: translateX(-50%); background: rgba(14, 36, 51, .95); color: #fff; padding: 8px 16px; border-radius: 99px; font-size: 13px; max-width: calc(100% - 32px); text-align: center; pointer-events: none; }
 .pv-toast[hidden] { display: none; }
