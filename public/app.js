@@ -351,6 +351,8 @@ function renderAuth(isRegister) {
       if (isRegister) {
         const fd = new FormData(form);
         if (fd.get('role') !== 'doctor') { fd.delete('license'); fd.delete('specialty'); fd.delete('licenseNumber'); }
+        const vid = viewerId(false);
+        if (vid) fd.append('viewerId', vid);
         data = await api('/api/auth/register', { method: 'POST', body: fd });
       } else {
         data = await api('/api/auth/login', { method: 'POST', body: { email: form.email.value, password: form.password.value } });
@@ -395,6 +397,14 @@ function renderLocalCd() {
       </div>
       <div class="info-box">${icon('lock')} ${t('cd.private')}</div>
       <div class="form-error" id="cd-err" hidden></div>
+      ${state.user ? '' : `<section class="cd-why">
+        <h2>${t('mk.whyTitle')}</h2>
+        <div class="cd-why-grid">
+          ${[['share', 'mk.b1'], ['storage', 'mk.b2'], ['stethoscope', 'mk.b3'], ['globe', 'mk.b4']].map(([i, k]) => `
+            <div class="cd-why-item"><span class="feature-ic">${icon(i)}</span><div><b>${t(k + 't')}</b><small>${t(k + 'd')}</small></div></div>`).join('')}
+        </div>
+        <button class="btn btn-primary btn-lg" data-go="/register">${t('land.cta')}</button>
+      </section>`}
     </main>
     <footer class="pub-footer">${logo(24)} <span>© 2026 ${t('brand')}</span></footer>
   </div>`;
@@ -434,9 +444,16 @@ function showLocalViewer(files, folder, res) {
         <button class="btn btn-ghost btn-sm" id="cd-close">${icon('x')} <span class="hide-sm">${t('cd.close')}</span></button>
       </div>
     </header>
+    ${state.user ? '' : `<div class="mk-strip" id="mk-strip">${icon('sparkle')}<span id="mk-text">${t('mk.m1')}</span>
+      <button class="btn btn-gold btn-sm" id="mk-reg">${t('mk.registerFree')}</button>
+      <button class="icon-btn" id="mk-x" title="${t('cd.close')}">${icon('x')}</button></div>`}
     <div class="viewer-stage cd-stage" id="cd-stage"></div>
   </div>`;
   const stage = $('#cd-stage', app);
+  // إحصاء الاستخدام: رقم جهاز عشوائي فقط
+  const vid = viewerId(true);
+  if (vid) api('/api/viewer/visit', { method: 'POST', body: { vid } }).catch(() => {});
+  if (!state.user) startPromo(app, () => $('#cd-save', app).click());
   const main = res.series.reduce((best, s, i) => (Math.max(s.sliceCount, s.frames) > Math.max(res.series[best].sliceCount, res.series[best].frames) ? i : best), 0);
   window.NoorProViewer.mount(stage, { t, mode: 'full', series: res.series, index: main, stripCount: res.series.length })
     .catch(e => { console.error(e); stage.innerHTML = `<div class="viewer-msg">${t('cd.none')}</div>`; });
@@ -454,6 +471,48 @@ function showLocalViewer(files, folder, res) {
     close();
     go('/register');
   };
+}
+
+// رقم جهاز عشوائي لإحصاء مستخدمي العارض المجاني (لا يحتوي أي بيانات شخصية)
+function viewerId(create) {
+  try {
+    let v = localStorage.getItem('noor_vid');
+    if (!v && create) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('noor_vid', v); }
+    return v || null;
+  } catch { return null; }
+}
+
+// رسائل تشجيع على التسجيل داخل العارض المجاني: شريط متبدّل + بطاقة بعد دقيقة (مرة واحدة)
+function startPromo(app, onSave) {
+  const strip = $('#mk-strip', app);
+  if (!strip) return;
+  const msgs = ['mk.m1', 'mk.m2', 'mk.m3', 'mk.m4', 'mk.m5'];
+  let i = 0;
+  const timer = setInterval(() => {
+    const el = $('#mk-text', app);
+    if (!el || !el.isConnected) return clearInterval(timer);
+    i = (i + 1) % msgs.length;
+    el.classList.add('fade');
+    setTimeout(() => { el.textContent = t(msgs[i]); el.classList.remove('fade'); }, 250);
+  }, 6000);
+  $('#mk-reg', app).onclick = onSave;
+  $('#mk-x', app).onclick = () => { strip.remove(); clearInterval(timer); setTimeout(() => window.NoorProViewer?.dispose && window.dispatchEvent(new Event('resize')), 50); };
+  let shown = false;
+  try { shown = sessionStorage.getItem('noor_promo') === '1'; } catch {}
+  if (shown) return;
+  setTimeout(() => {
+    if (!$('#cd-stage', app) || !$('#cd-stage', app).isConnected || state.user || $('#modal-root').children.length) return;
+    try { sessionStorage.setItem('noor_promo', '1'); } catch {}
+    const m = modal(`
+      <div class="modal-head"><h2>${icon('sparkle')} ${t('mk.cardTitle')}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+      <div class="modal-body mk-card">
+        <p class="muted">${t('mk.cardLead')}</p>
+        <ul class="mk-list">${['mk.b1', 'mk.b2', 'mk.b3', 'mk.b4'].map(k => `<li>${icon('check')} <span><b>${t(k + 't')}</b> — ${t(k + 'd')}</span></li>`).join('')}</ul>
+        <div class="row-end"><button class="btn btn-ghost" data-close>${t('mk.later')}</button><button class="btn btn-primary" id="mk-save">${icon('upload')} ${t('cd.save')}</button></div>
+        <p class="muted small center">${t('mk.free')}</p>
+      </div>`);
+    $('#mk-save', m).onclick = () => { closeModal(); onSave(); };
+  }, 60000);
 }
 
 function signedIn(data) {
@@ -1686,6 +1745,7 @@ async function viewAdminOverview(el) {
         ['hospital', s.centers, 'adm.centers', '']].map(([ic, v, k, sub]) => `
         <div class="stat"><span class="stat-ic">${icon(ic)}</span><div><b>${v}</b><span>${t(k)}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`).join('')}
     </div>
+    ${s.viewer ? viewerStatsCard(s.viewer) : ''}
     ${storageCard(s)}
     ${s.storageInfo && s.storageInfo.cost ? costCard(s.storageInfo.cost) : ''}
     ${s.storageInfo && s.storageInfo.provider === 'r2' ? importCard() : ''}
@@ -1925,6 +1985,20 @@ function openGrantPlan(u, onDone) {
       closeModal(); toast(t('saved')); onDone(plan);
     } catch (ex) { er.textContent = errMsg(ex); er.hidden = false; }
   };
+}
+
+function viewerStatsCard(v) {
+  const items = [
+    ['eye', fmtNum(v.visitors), 'vw.visitors', t('vw.last30', { n: fmtNum(v.visitors30) })],
+    ['users', fmtNum(v.registered), 'vw.registered', t('vw.last30', { n: fmtNum(v.registered30) })],
+    ['chart', v.rate + '%', 'vw.rate', t('vw.rateSub')],
+    ['user', fmtNum(v.totalUsers), 'vw.totalUsers', t('vw.last30', { n: fmtNum(v.newUsers30) })],
+  ];
+  return `<div class="card vw-card">
+    <div class="card-head"><h3>${icon('dicom')} ${t('vw.title')}</h3><small class="muted">${t('vw.opens', { n: fmtNum(v.opens) })}</small></div>
+    <div class="stat-grid">${items.map(([ic, val, k, sub]) => `<div class="stat"><span class="stat-ic">${icon(ic)}</span><div><b>${val}</b><span>${t(k)}</span><small>${sub}</small></div></div>`).join('')}</div>
+    <p class="muted small">${t('vw.note')}</p>
+  </div>`;
 }
 
 async function viewAdminBilling(el) {

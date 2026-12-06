@@ -260,6 +260,9 @@ app.post('/api/auth/register', upload.single('license'), (req, res) => {
     role, status: 'active', passwordHash: hashPassword(password),
     createdAt: new Date().toISOString(),
   };
+  // جاء من العارض المجاني؟ (رقم جهاز عشوائي فقط، لحساب نسبة التحويل)
+  const vid = String(req.body.viewerId || '');
+  if (VID_RE.test(vid) && db.viewerStats?.visitors?.[vid]) user.viaViewer = vid;
   if (role === 'doctor') {
     const lk = req.file && media.detectKind(req.file.path, req.file.originalname);
     if (!specialty || !licenseNumber || !req.file || !['pdf', 'image'].includes(lk)) { cleanup(); return res.status(400).json({ error: 'doctor_fields' }); }
@@ -799,6 +802,38 @@ app.get('/api/doctor/inbox', auth('doctor'), (req, res) => {
   res.json({ shares });
 });
 
+// ================= إحصاءات العارض المجاني (بدون أسماء أو ملفات) =================
+const VID_RE = /^[a-z0-9]{16,40}$/i;
+app.post('/api/viewer/visit', (req, res) => {
+  const vid = String(req.body?.vid || '');
+  if (!VID_RE.test(vid)) return res.status(400).json({ error: 'bad_request' });
+  db.viewerStats = db.viewerStats || { visitors: {} };
+  const v = db.viewerStats.visitors;
+  const now = new Date().toISOString();
+  if (!v[vid]) {
+    if (Object.keys(v).length >= 500000) return res.json({ ok: true }); // حد أمان
+    v[vid] = { first: now, last: now, opens: 0 };
+  }
+  v[vid].last = now; v[vid].opens++;
+  save();
+  res.json({ ok: true });
+});
+function viewerStats() {
+  const v = db.viewerStats?.visitors || {};
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const list = Object.values(v);
+  const regs = db.users.filter(u => u.viaViewer && v[u.viaViewer] && u.status !== 'deleted');
+  const visitors = list.length, registered = regs.length;
+  return {
+    visitors, visitors30: list.filter(x => x.first >= since).length,
+    opens: list.reduce((a, x) => a + (x.opens || 0), 0),
+    registered, registered30: regs.filter(u => u.createdAt >= since).length,
+    rate: visitors ? Math.round((registered / visitors) * 1000) / 10 : 0,
+    totalUsers: db.users.filter(u => u.status !== 'deleted' && u.role !== 'admin').length,
+    newUsers30: db.users.filter(u => u.status !== 'deleted' && u.role !== 'admin' && u.createdAt >= since).length,
+  };
+}
+
 // ================= الخطط (التخزين والمشاركة) =================
 app.get('/api/billing', auth('patient'), (req, res) => {
   res.json({ settings: billing.publicSettings(db), plan: billing.planOf(db, req.user) });
@@ -989,7 +1024,7 @@ app.get('/api/admin/stats', admin, (req, res) => {
     maintenance: MAINTENANCE,
     shares: db.shares.length, activeShares: db.shares.filter(shareActive).length,
     shareViews: db.shares.reduce((a, s) => a + (s.accessLog || []).length, 0),
-    centers: db.centers.length, byCat, byKind, days,
+    centers: db.centers.length, byCat, byKind, days, viewer: viewerStats(),
     storageInfo: { persistent: store.PERSISTENT, since: store.DATA_SINCE, ...diskInfo() },
   });
 });
