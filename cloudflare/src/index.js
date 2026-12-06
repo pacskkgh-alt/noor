@@ -115,6 +115,14 @@ export class NoorContainer extends DurableObject {
   }
 }
 
+const WAKE_PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="4"><title>نور</title>
+<body style="margin:0;font-family:system-ui,sans-serif;background:#F4F8FB;color:#0E2A3B;display:grid;place-items:center;min-height:100vh;text-align:center">
+<div><img src="/logo.svg" width="64" height="64" alt="نور" onerror="this.remove()"><h2 style="margin:16px 0 6px">لحظات ويفتح نور…</h2>
+<p style="color:#5B7083;margin:0">Noor is starting, one moment…</p>
+<div style="width:36px;height:36px;margin:22px auto 0;border:4px solid #CFE3EA;border-top-color:#10808F;border-radius:50%;animation:s 1s linear infinite"></div></div>
+<style>@keyframes s{to{transform:rotate(360deg)}}</style></body></html>`;
+
 export default {
   async fetch(request, env) {
     // www.noorpacs.com → noorpacs.com (تحويل دائم مع الحفاظ على المسار)
@@ -128,7 +136,10 @@ export default {
       return await stub.fetch(request);
     } catch (e) {
       console.error(e);
-      return new Response('<!doctype html><meta charset="utf-8"><title>نور</title><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>نور يستيقظ… حدّث الصفحة بعد ثوانٍ</h2><p>Noor is starting, please refresh in a few seconds.</p>', { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '5' } });
+      // صفحة انتظار تعيد المحاولة تلقائياً كل 4 ثوانٍ (لطلبات الصفحات فقط)
+      const accept = request.headers.get('accept') || '';
+      if (!accept.includes('text/html')) return Response.json({ error: 'starting' }, { status: 503, headers: { 'retry-after': '5' } });
+      return new Response(WAKE_PAGE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '5', 'cache-control': 'no-store' } });
     }
   },
 };

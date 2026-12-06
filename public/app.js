@@ -143,6 +143,8 @@ const ICONS = {
   inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   note: '<path d="M5 3h14a2 2 0 0 1 2 2v10l-6 6H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M15 21v-6h6M8 8h8M8 12h5"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/>',
+  userx: '<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 12.5-4.3"/><path d="m17 15 4 4M21 15l-4 4"/>',
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   stethoscope: '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a5 5 0 0 0 10 0v-2"/><circle cx="21" cy="12" r="2"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4"/>',
@@ -150,7 +152,7 @@ const ICONS = {
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ICONS.file}</svg>`;
-const logo = (size = 36) => `<img src="/logo.svg" width="${size}" height="${size}" alt="">`;
+const logo = (size = 36) => `<img src="/logo.svg" width="${size}" height="${size}" alt="${t('brand')}">`;
 
 const CATS = ['imaging', 'lab', 'report', 'prescription', 'other'];
 const kindIcon = k => ({ pdf: 'pdf', image: 'image', dicom: 'dicom', nifti: 'dicom', video: 'video' }[k] || 'file');
@@ -208,10 +210,23 @@ async function render() {
     if (state.user) return go(homeFor(state.user));
     return renderAuth(route === '/register');
   }
+  // عنوان غير موجود: صفحة «غير موجودة» بدل التحويل الصامت
+  const known = Object.values(NAV).some(list => list.some(n => n.path === route));
+  if (!known) return renderNotFound();
   if (!state.user) return go('/login');
   const item = NAV[state.user.role].find(n => n.path === route);
   if (!item) return go(homeFor(state.user));
   renderShell(item);
+}
+
+function renderNotFound() {
+  $('#app').innerHTML = `
+  <div class="landing">
+    ${publicHeader()}
+    <main class="share-main"><div class="status-card pending"><div class="status-ic">${icon('search')}</div>
+      <h2>${t('nf.title')}</h2><p class="muted">${t('nf.sub')}</p>
+      <a class="btn btn-primary" href="${state.user ? dashboardHref(state.user) : '#/'}">${state.user ? t('nav.dashboard') : t('nf.home')}</a></div></main>
+  </div>`;
 }
 
 // ============ الصفحة الرئيسية ============
@@ -257,7 +272,7 @@ function renderLanding() {
     </section>
 
     <section class="features">
-      ${[['upload', 'f1'], ['share', 'f2'], ['dicom', 'f3'], ['stethoscope', 'f4'], ['shield', 'f5'], ['activity', 'f6']].map(([i, k]) => `
+      ${[['upload', 'f1'], ['share', 'f2'], ['dicom', 'f3'], ['cube', 'f7'], ['userx', 'f8'], ['note', 'f9'], ['stethoscope', 'f4'], ['shield', 'f5'], ['activity', 'f6']].map(([i, k]) => `
         <div class="feature"><div class="feature-ic">${icon(i)}</div><h3>${t('land.' + k + 't')}</h3><p>${t('land.' + k + 'd')}</p></div>`).join('')}
     </section>
 
@@ -273,7 +288,7 @@ function renderLanding() {
       <button class="btn btn-gold btn-lg" data-go="/register">${t('land.docCta')}</button>
     </section>
 
-    <footer class="pub-footer">${logo(24)} <span>© 2026 ${t('brand')} — ${t('land.footer')}</span></footer>
+    <footer class="pub-footer">${logo(24)} <span>© 2026 ${t('brand')} — ${t('land.footer')}</span> <a href="#/terms">${t('terms.link')}</a></footer>
   </div>`;
 }
 
@@ -291,7 +306,7 @@ function renderAuth(isRegister) {
       </ul>
     </div>
     <div class="auth-main">
-      <div class="auth-top">${langBtn()}</div>
+      <div class="auth-top"><a class="brand auth-brand" href="#/">${logo(32)}<b>${t('brand')}</b></a>${langBtn()}</div>
       <div id="auth-slot">
       <form class="auth-card" id="auth-form" novalidate>
         <h1>${isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}</h1>
@@ -690,7 +705,6 @@ function renderTerms() {
     <article class="terms card">
       <h1>${t('terms.title')}</h1>
       <p class="muted small">${t('terms.updated')}</p>
-      <div class="info-box">${icon('alert')} ${t('terms.draft')}</div>
       ${t('terms.body')}
     </article>
     <footer class="pub-footer">${logo(24)} <span>© 2026 ${t('brand')}</span></footer>
@@ -1327,9 +1341,9 @@ function loadProViewer() {
   if (!loadProViewer.p) {
     loadProViewer.p = (async () => {
       const link = document.createElement('link');
-      link.rel = 'stylesheet'; link.href = '/build/viewer-pro.css';
+      link.rel = 'stylesheet'; link.href = '/build/viewer-pro.css?v=' + (window.NOOR_BUILD || '');
       document.head.appendChild(link);
-      await import('/build/viewer-pro.js');
+      await import('/build/viewer-pro.js?v=' + (window.NOOR_BUILD || ''));
       return window.NoorProViewer || null;
     })().catch(e => { console.warn('pro viewer unavailable, using basic viewer', e); loadProViewer.p = null; return null; });
   }
@@ -1573,7 +1587,7 @@ async function viewShares(el) {
   shares.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const typeIcon = { doctor: 'stethoscope', center: 'hospital', person: 'user' };
   const methodIcon = { whatsapp: 'whatsapp', email: 'mail', link: 'link' };
-  const status = s => s.revoked ? ['revoked', 'st-off'] : !s.active ? ['expired', 'st-warn'] : ['active', 'st-on'];
+  const status = s => s.revoked ? ['revoked', 'st-off'] : !s.active ? ['expired', 'st-warn'] : s.lockedMinutes ? ['locked', 'st-warn'] : ['active', 'st-on'];
 
   el.innerHTML = `
     ${pageHead(t('shares.title'), t('shares.sub'), `<button class="btn btn-primary" data-go="/app/files">${icon('plus')} ${t('shares.new')}</button>`)}
@@ -1591,7 +1605,7 @@ async function viewShares(el) {
             <div><b>${esc(s.recipientName)}</b><small>${t('sh.' + s.recipientType)} • ${icon(methodIcon[s.method])} ${t('sh.' + s.method)}</small></div></div>
           <div class="share-files">${s.files.map(f => `<span class="tag">${icon(kindIcon(f.kind))} ${esc(f.title)}</span>`).join('') || `<span class="muted small">${t('shares.noFiles')}</span>`}</div>
           <div class="share-meta">
-            <span class="status ${cls}">${t('st.' + st)}</span>
+            <span class="status ${cls}">${t('st.' + st, { n: s.lockedMinutes })}</span>
             <span class="muted small">${s.active ? t('shares.daysLeft', { n: left }) : fmtDate(s.expiresAt)}</span>
             <span class="muted small">${icon('eye')} ${t('shares.views', { n: s.views })}</span>
           </div>
@@ -2547,7 +2561,7 @@ async function renderSharePage(token) {
   catch { info = { status: 'not_found' }; }
   if (info.status !== 'ok') {
     shell(`<div class="status-card ${info.status === 'locked' ? 'rejected' : 'pending'}"><div class="status-ic">${icon(info.status === 'locked' ? 'lock' : 'clock')}</div>
-      <h2>${t('pub.' + info.status)}</h2><p class="muted">${t('pub.' + info.status + 'Sub')}</p></div>`);
+      <h2>${t('pub.' + info.status)}</h2><p class="muted">${t('pub.' + info.status + 'Sub', { n: info.minutes || 15 })}</p></div>`);
     return;
   }
   let saved = null;
@@ -2575,9 +2589,9 @@ async function renderSharePage(token) {
       showFiles(data);
     } catch (ex) {
       const err = $('#pin-err');
-      err.textContent = ex.code === 'wrong_pin' ? t('pub.wrongPin', { n: ex.data.remaining }) : ex.code === 'locked' ? t('pub.locked') : errMsg(ex);
+      err.textContent = ex.code === 'wrong_pin' ? t('pub.wrongPin', { n: ex.data.remaining }) : ex.code === 'locked' ? t('pub.lockedSub', { n: ex.data.minutes || 15 }) : errMsg(ex);
       err.hidden = false; form.pin.value = ''; form.pin.focus();
-      if (ex.code === 'locked') setTimeout(() => renderSharePage(token), 1500);
+      if (ex.code === 'locked') setTimeout(() => renderSharePage(token), 2500);
     }
   };
 

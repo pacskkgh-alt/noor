@@ -27,7 +27,7 @@ ar: {
   'land.s2t': 'اختر المستلم', 'land.s2d': 'اختر طبيباً موثّقاً، أو مركزاً من الدليل، أو أي شخص آخر.',
   'land.s3t': 'أرسل بأمان', 'land.s3d': 'يصل الرابط برمز دخول عبر واتساب أو البريد ويفتحه المستلم دون حساب.',
   'land.docTitle': 'هل أنت طبيب؟', 'land.docLead': 'سجّل ووثّق رخصتك لتستقبل فحوصات مرضاك وتكتب ملاحظاتك عليها.',
-  'land.docCta': 'سجّل كطبيب', 'land.footer': 'نموذج أولي للعرض',
+  'land.docCta': 'سجّل كطبيب', 'land.footer': 'جميع الحقوق محفوظة',
 
   'auth.login': 'تسجيل الدخول', 'auth.register': 'إنشاء حساب', 'auth.logout': 'تسجيل الخروج',
   'auth.loginTitle': 'مرحباً بعودتك', 'auth.loginSub': 'سجّل دخولك للوصول إلى ملفاتك الطبية',
@@ -102,7 +102,11 @@ ar: {
   'shares.logSub': 'كل مرة فتح فيها {name} الرابط أو شاهد ملفاً', 'shares.noViews': 'لم يُفتح الرابط بعد',
   'shares.confirmRevoke': 'إلغاء المشاركة مع {name}؟ لن يتمكن من فتح الرابط بعد الآن.', 'shares.revoked': 'تم إلغاء المشاركة',
   'shares.extended': 'تمت إعادة التفعيل', 'shares.emptyTitle': 'لم تشارك أي فحص بعد', 'shares.emptySub': 'اختر فحصاً من ملفاتك واضغط «مشاركة»',
-  'st.active': 'فعّالة', 'st.expired': 'منتهية', 'st.revoked': 'ملغاة',
+  'st.active': 'فعّالة', 'st.expired': 'منتهية', 'st.revoked': 'ملغاة', 'st.locked': 'مقفلة مؤقتاً ({n} د)',
+  'nf.title': 'الصفحة غير موجودة', 'nf.sub': 'ربما الرابط ناقص أو قديم.', 'nf.home': 'الصفحة الرئيسية', 'terms.link': 'الشروط والخصوصية',
+  'land.f7t': 'عرض ثلاثي الأبعاد', 'land.f7d': 'شاهد الأشعة المقطعية والرنين مجسّمة، مع المقاطع الثلاثة في نفس الوقت.',
+  'land.f8t': 'إخفاء هوية المريض', 'land.f8d': 'يُمسح الاسم ورقم الملف من صور الأشعة داخل جهازك قبل الرفع، إن رغبت.',
+  'land.f9t': 'رأي طبي ثانٍ', 'land.f9d': 'اطلب قراءة فحصك من طبيب موثّق آخر، ويصلك تقريره داخل المنصة.',
   'log.opened': 'فُتح الرابط', 'log.viewed': 'عرض ملف', 'log.downloaded': 'تحميل ملف',
 
   'doc.pendingTitle': 'حسابك قيد المراجعة', 'doc.pendingSub': 'يراجع فريق نور رخصتك المهنية. ستتمكن من استقبال فحوصات المرضى بعد التوثيق.',
@@ -146,7 +150,7 @@ ar: {
   'pub.footer': 'مشاركة آمنة عبر منصة نور',
   'pub.expired': 'انتهت صلاحية هذا الرابط', 'pub.expiredSub': 'اطلب من المريض إرسال رابط جديد.',
   'pub.revoked': 'تم إلغاء هذه المشاركة', 'pub.revokedSub': 'ألغى المريض الوصول إلى هذه الملفات.',
-  'pub.locked': 'تم قفل الرابط', 'pub.lockedSub': 'أُدخل رمز خاطئ عدة مرات. اطلب من المريض إعادة تفعيل المشاركة.',
+  'pub.locked': 'تم قفل الرابط مؤقتاً', 'pub.lockedSub': 'أُدخل رمز خاطئ عدة مرات. حاول مرة أخرى بعد {n} دقيقة، أو اطلب من المريض إعادة تفعيل المشاركة.',
   'pub.not_found': 'الرابط غير موجود', 'pub.not_foundSub': 'تأكد من نسخ الرابط كاملاً.',
 
   'err.server_error': 'حدث خطأ، حاول مرة أخرى', 'err.missing_fields': 'يرجى تعبئة الحقول المطلوبة', 'err.weak_password': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل',
@@ -386,7 +390,7 @@ en: {
   'land.s2t': 'Choose a recipient', 'land.s2d': 'A verified doctor, a center from the directory, or anyone else.',
   'land.s3t': 'Send securely', 'land.s3d': 'They get a link and access code over WhatsApp or email, and can open it without signing up.',
   'land.docTitle': 'Are you a doctor?', 'land.docLead': 'Sign up and verify your license to receive your patients’ exams and add notes.',
-  'land.docCta': 'Join as a doctor', 'land.footer': 'Prototype for demonstration',
+  'land.docCta': 'Join as a doctor', 'land.footer': 'All rights reserved',
 
   'auth.login': 'Sign in', 'auth.register': 'Sign up', 'auth.logout': 'Sign out',
   'auth.loginTitle': 'Welcome back', 'auth.loginSub': 'Sign in to access your medical records',
@@ -461,7 +465,11 @@ en: {
   'shares.logSub': 'Every time {name} opened the link or viewed a file', 'shares.noViews': 'The link hasn’t been opened yet',
   'shares.confirmRevoke': 'Revoke access for {name}? The link will stop working.', 'shares.revoked': 'Share revoked',
   'shares.extended': 'Reactivated', 'shares.emptyTitle': 'You haven’t shared anything yet', 'shares.emptySub': 'Pick an exam from your records and tap “Share”',
-  'st.active': 'Active', 'st.expired': 'Expired', 'st.revoked': 'Revoked',
+  'st.active': 'Active', 'st.expired': 'Expired', 'st.revoked': 'Revoked', 'st.locked': 'Locked ({n} min)',
+  'nf.title': 'Page not found', 'nf.sub': 'The link may be incomplete or out of date.', 'nf.home': 'Home page', 'terms.link': 'Terms & privacy',
+  'land.f7t': '3D view', 'land.f7d': 'See CT and MRI scans in 3D, with all three planes side by side.',
+  'land.f8t': 'Hide patient identity', 'land.f8d': 'Optionally remove the name and record number from scans on your device before upload.',
+  'land.f9t': 'Second opinion', 'land.f9d': 'Ask another verified doctor to read your exam and get their report in Noor.',
   'log.opened': 'Link opened', 'log.viewed': 'File viewed', 'log.downloaded': 'File downloaded',
 
   'doc.pendingTitle': 'Your account is under review', 'doc.pendingSub': 'The Noor team is reviewing your license. You can receive patient exams once you’re verified.',
@@ -505,7 +513,7 @@ en: {
   'pub.footer': 'Secure sharing by Noor',
   'pub.expired': 'This link has expired', 'pub.expiredSub': 'Ask the patient to send a new link.',
   'pub.revoked': 'This share was revoked', 'pub.revokedSub': 'The patient has removed access to these files.',
-  'pub.locked': 'This link is locked', 'pub.lockedSub': 'Too many wrong codes. Ask the patient to reactivate the share.',
+  'pub.locked': 'This link is temporarily locked', 'pub.lockedSub': 'Too many wrong codes. Try again in {n} min, or ask the patient to reactivate the share.',
   'pub.not_found': 'Link not found', 'pub.not_foundSub': 'Make sure you copied the full link.',
 
   'err.server_error': 'Something went wrong, please try again', 'err.missing_fields': 'Please fill in the required fields', 'err.weak_password': 'Password must be at least 8 characters',

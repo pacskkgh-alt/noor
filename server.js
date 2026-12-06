@@ -24,6 +24,20 @@ const PORT = process.env.PORT || 3000;
 const SESSION_DAYS = 7;
 
 app.set('trust proxy', true);
+app.disable('x-powered-by');
+// ترويسات حماية عامة
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  // يمنع عرض الموقع داخل موقع آخر (خداع النقر)؛ صفحات /m/ تُفتح داخل تطبيق الجوال
+  if (!req.path.startsWith('/m/')) {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+  }
+  next();
+});
 // فحص جاهزية الخادم (تستخدمه Cloudflare قبل توجيه الطلبات)
 app.get('/health', (req, res) => res.json({ ok: true }));
 // التحليل الذكي يرسل صور الدراسة (حتى 30MB)، وبقية الطلبات صغيرة
@@ -197,13 +211,26 @@ function auth(...roles) {
 function startSession(res, user) {
   const sid = crypto.randomBytes(32).toString('hex');
   db.sessions[sid] = { userId: user.id, expires: new Date(Date.now() + SESSION_DAYS * 864e5).toISOString() };
-  res.setHeader('Set-Cookie', `noor_sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`);
+  const secure = res.req && res.req.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `noor_sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
   // تطبيق الجوال يقرأ رمز الجلسة من الترويسة (المتصفح لا يحتاجه لأن الكوكي HttpOnly)
   if (res.req && res.req.headers['x-noor-client'] === 'app') res.setHeader('X-Noor-Token', sid);
   return sid;
 }
 // تذكرة قصيرة العمر لفتح صفحة من الموقع داخل التطبيق (مثل عارض الأشعة) بنفس الحساب
 const webTickets = new Map();
+
+// رقم النسخة: بصمة ملفات الواجهة، يُضاف لروابطها حتى يحفظها المتصفح ويجلب الجديد فقط بعد التحديث
+const BUILD = crypto.createHash('sha1').update(Buffer.concat(
+  ['app.js', 'i18n.js', 'styles.css', 'anon.js', 'viewer.js', 'build/viewer-pro.js', 'build/viewer-pro.css']
+    .map(f => { try { return fs.readFileSync(path.join(__dirname, 'public', f)); } catch { return Buffer.alloc(0); } }))).digest('hex').slice(0, 12);
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8')
+  .replace(/(src|href)="\/(app\.js|i18n\.js|styles\.css|anon\.js|viewer\.js)"/g, `$1="/$2?v=${BUILD}"`)
+  .replace('</head>', `  <script>window.NOOR_BUILD = '${BUILD}';</script>\n</head>`);
+function sendIndex(res) {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(INDEX_HTML);
+}
 
 // ---------- رفع الملفات ----------
 const upload = multer({
@@ -437,12 +464,12 @@ app.get('/m/open', (req, res) => {
   save();
   res.redirect(to);
 });
-app.get('/m/view/:id', (req, res) => res.sendFile(path.join(__dirname, 'public/index.html')));
+app.get('/m/view/:id', (req, res) => sendIndex(res));
 
 app.post('/api/auth/logout', (req, res) => {
   const sid = sidOf(req);
   if (sid) delete db.sessions[sid];
-  res.setHeader('Set-Cookie', 'noor_sid=; HttpOnly; Path=/; Max-Age=0');
+  res.setHeader('Set-Cookie', `noor_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${req.secure ? '; Secure' : ''}`);
   save();
   res.json({ ok: true });
 });
@@ -675,10 +702,13 @@ app.get('/api/doctors', auth(), (req, res) => {
 app.get('/api/centers', auth(), (req, res) => res.json({ centers: db.centers }));
 
 // ================= المشاركة =================
+const SHARE_MAX_TRIES = 5, SHARE_LOCK_MS = 15 * 60 * 1000;
+// دقائق القفل المتبقية لرابط مشاركة (0 = غير مقفل)
+const shareLockMinutes = s => (s.lockedUntil && Date.parse(s.lockedUntil) > Date.now()) ? Math.ceil((Date.parse(s.lockedUntil) - Date.now()) / 60000) : 0;
 function shareView(s) {
   const files = s.fileIds.map(liveFile).filter(Boolean);
   return {
-    ...s, pin: s.pin,
+    ...s, pin: s.pin, lockedMinutes: shareLockMinutes(s),
     files: files.map(f => ({ id: f.id, title: f.title, kind: f.kind, category: f.category })),
     active: shareActive(s),
     views: (s.accessLog || []).length,
@@ -744,7 +774,7 @@ app.post('/api/shares/:id/extend', auth('patient'), (req, res) => {
   if (!s) return res.status(404).json({ error: 'not_found' });
   const d = Math.min(Math.max(parseInt(req.body.days, 10) || 7, 1), 90);
   s.expiresAt = new Date(Date.now() + d * 864e5).toISOString();
-  s.revoked = false; s.failedAttempts = 0;
+  s.revoked = false; s.failedAttempts = 0; s.lockedUntil = null;
   save();
   res.json({ share: shareView(s) });
 });
@@ -757,19 +787,27 @@ app.get('/api/s/:token', (req, res) => {
   const s = findShare(req);
   if (!s) return res.status(404).json({ error: 'not_found' });
   const owner = db.users.find(u => u.id === s.ownerId);
-  const status = s.revoked ? 'revoked' : !shareActive(s) ? 'expired' : s.failedAttempts >= 5 ? 'locked' : 'ok';
-  res.json({ status, patientName: owner?.name || '', recipientName: s.recipientName, expiresAt: s.expiresAt, filesCount: s.fileIds.filter(liveFile).length, message: s.message });
+  const status = s.revoked ? 'revoked' : !shareActive(s) ? 'expired' : shareLockMinutes(s) ? 'locked' : 'ok';
+  res.json({ status, minutes: shareLockMinutes(s), patientName: owner?.name || '', recipientName: s.recipientName, expiresAt: s.expiresAt, filesCount: s.fileIds.filter(liveFile).length, message: s.message });
 });
 
 app.post('/api/s/:token/unlock', (req, res) => {
   const s = findShare(req);
   if (!s || !shareActive(s)) return res.status(404).json({ error: 'not_found' });
-  if (s.failedAttempts >= 5) return res.status(423).json({ error: 'locked' });
+  // بعد 5 محاولات خاطئة يُقفل الرابط 15 دقيقة ثم يعود تلقائياً بنفس الرمز
+  if (shareLockMinutes(s)) return res.status(423).json({ error: 'locked', minutes: shareLockMinutes(s) });
   if (String(req.body.pin || '') !== s.pin) {
-    s.failedAttempts++;
+    s.failedAttempts = (s.failedAttempts || 0) + 1;
+    if (s.failedAttempts >= SHARE_MAX_TRIES) {
+      s.failedAttempts = 0;
+      s.lockedUntil = new Date(Date.now() + SHARE_LOCK_MS).toISOString();
+      log(req, null, 'share_locked', { shareId: s.id, ownerId: s.ownerId, recipient: s.recipientName });
+      save();
+      return res.status(423).json({ error: 'locked', minutes: SHARE_LOCK_MS / 60000 });
+    }
     log(req, null, 'share_pin_failed', { shareId: s.id, ownerId: s.ownerId });
     save();
-    return res.status(401).json({ error: 'wrong_pin', remaining: 5 - s.failedAttempts });
+    return res.status(401).json({ error: 'wrong_pin', remaining: SHARE_MAX_TRIES - s.failedAttempts });
   }
   s.failedAttempts = 0;
   s.accessLog.push({ at: new Date().toISOString(), ip: req.ip, ua: String(req.headers['user-agent'] || '').slice(0, 160), action: 'opened' });
@@ -1316,14 +1354,27 @@ app.get('/api/admin/activity', admin, (req, res) => {
 // ================= الواجهة =================
 app.use('/vendor/dicomParser.min.js', (req, res) =>
   res.sendFile(path.join(__dirname, 'node_modules/dicom-parser/dist/dicomParser.min.js')));
+// الملفات التي تحمل رقم النسخة (?v=) تُحفظ في المتصفح سنة كاملة، ورقم النسخة يتغير مع كل تحديث
+const LONG_CACHE = 'public, max-age=31536000, immutable';
 app.use('/build', express.static(path.join(__dirname, 'public/build'), {
   setHeaders: (res, p) => {
     if (p.endsWith('.wasm')) res.setHeader('Content-Type', 'application/wasm');
-    res.setHeader('Cache-Control', /assets|chunks/.test(p) ? 'public, max-age=31536000, immutable' : 'no-cache');
+    res.setHeader('Cache-Control', /assets|chunks/.test(p) || res.req.query.v ? LONG_CACHE : 'no-cache');
   },
 }));
-app.use(express.static(path.join(__dirname, 'public')));
-app.get(['/s/:token', '/', '/admin', '/admin/'], (req, res) => res.sendFile(path.join(__dirname, 'public/index.html')));
+app.get('/favicon.ico', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=86400'); res.type('png').sendFile(path.join(__dirname, 'public/icons/icon-48.png')); });
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: false,
+  setHeaders: (res, p) => { if (res.req.query.v) res.setHeader('Cache-Control', LONG_CACHE); else if (/icons|logo\.svg|manifest/.test(p)) res.setHeader('Cache-Control', 'public, max-age=86400'); },
+}));
+app.get(['/s/:token', '/', '/admin', '/admin/'], (req, res) => sendIndex(res));
+// من يكتب عنواناً مثل noorpacs.com/login يُحوَّل إلى صفحته داخل الموقع
+app.get(/^\/(?!api\/|build\/|m\/|s\/|vendor\/)[^.]*$/, (req, res, next) => {
+  if (!req.accepts('html')) return next();
+  const p = req.path.replace(/\/+$/, '');
+  if (p.startsWith('/admin/')) return res.redirect('/admin#' + p.slice(6));
+  res.redirect('/#' + p);
+});
 
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
