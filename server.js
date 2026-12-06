@@ -530,6 +530,7 @@ app.post('/api/files', auth('patient'), upload.fields([{ name: 'files', maxCount
       if (r.duplicates.length) skipped.push({ name: `${r.duplicates.length}`, reason: 'duplicate' });
       r.created.forEach(st => log(req, req.user.id, 'file_uploaded', { fileId: st.id, title: st.title }));
       touched = r.touched.length ? r.touched : r.created;
+      if (req.body.anonymized === '1') touched.forEach(st => { st.anonymized = true; });
     }
 
     // تقارير PDF من القرص: تُرفق بالدراسة (أو تُرفع كملف عادي إن لم توجد دراسة)

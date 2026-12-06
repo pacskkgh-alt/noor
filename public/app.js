@@ -860,6 +860,10 @@ async function openUploadModal(onDone) {
         <ul class="review-list" id="review-list"></ul>
       </section>
       <div id="meta">
+        <label class="anon-toggle" id="anon-box" hidden>
+          <input type="checkbox" id="anon" checked>
+          <span><b>${icon('shield')} ${t('anon.toggle')}</b><small>${t('anon.sub')}</small><small class="anon-pdf" id="anon-pdf" hidden>${icon('alert')} ${t('anon.pdfNote')}</small></span>
+        </label>
         <div class="grid-2">
           <label class="field"><span>${t('f.title')}</span><input name="title" placeholder="${t('up.titlePh')}"></label>
           <label class="field"><span>${t('f.category')}</span><select name="category">${CATS.map(c => `<option value="${c}">${t('cat.' + c)}</option>`).join('')}</select></label>
@@ -880,6 +884,8 @@ async function openUploadModal(onDone) {
 
   const list = $('#review-list', m), submit = $('#up-submit', m), form = $('#up-form', m);
   const termsBox = $('#terms', m);
+  const anonBox = $('#anon', m);
+  anonBox.onchange = () => drawList();
   const validItems = () => items.filter(i => i.state !== 'skip');
 
   function thumb(it) {
@@ -910,6 +916,9 @@ async function openUploadModal(onDone) {
         <div class="rv-status">${statusHtml(it)}</div>
       </li>`).join('');
     submit.disabled = busy || !v.length || (termsBox && !termsBox.checked && !state.user.termsAcceptedAt);
+    const hasDicom = v.some(i => i.kind === 'dicom');
+    $('#anon-box', m).hidden = !hasDicom;
+    $('#anon-pdf', m).hidden = !(anonBox.checked && v.some(i => i.kind === 'pdf' || i.kind === 'image' || (i.attachments && i.attachments.length)));
   }
 
   function dicomItem() {
@@ -995,6 +1004,22 @@ async function openUploadModal(onDone) {
   }
   const bytesOf = arr => (arr || []).reduce((a, f) => a + f.size, 0);
 
+  // إخفاء الهوية داخل الجهاز: ملف تعذّر تنظيفه لا يُرفع (حماية الخصوصية)
+  async function anonBatch(it, files) {
+    const out = [];
+    for (const f of files) {
+      if (f._anon) { out.push(f); continue; }
+      try {
+        const r = await window.NoorAnon.anonymizeFile(f);
+        r.file._anon = true;
+        it.anonOk = (it.anonOk || 0) + 1;
+        if (r.burnedIn) it.burnedIn = (it.burnedIn || 0) + 1;
+        out.push(r.file);
+      } catch (e) { console.warn('anonymize failed', f.name, e.message); it.anonFailed = (it.anonFailed || 0) + 1; }
+    }
+    return out;
+  }
+
   // يرفع عنصراً (ملف عادي = طلب واحد، دراسة أشعة = دفعات متتالية مع إعادة المحاولة عند انقطاع الاتصال)
   async function send(it, meta) {
     const batches = it.kind === 'dicom' ? makeBatches(it.files) : [it.files];
@@ -1006,8 +1031,14 @@ async function openUploadModal(onDone) {
     let sentBytes = 0, sentFiles = 0;
     const results = [], skipped = [];
     for (let b = 0; b < steps; b++) {
-      const files = batches[b] || [];
+      let files = batches[b] || [];
       const att = attChunks[b] || [];
+      if (meta.anonymized === '1' && it.kind === 'dicom' && files.length) {
+        it.progressText = t('anon.working'); setPct(it, it.pct);
+        files = await anonBatch(it, files);
+        batches[b] = files;
+        if (!files.length && !att.length) continue;
+      }
       // طلب فيه تقارير فقط: نرفقها بالدراسة التي أُنشئت في الدفعات السابقة
       const m2 = files.length || !it.studyId ? meta : { ...meta, studyId: it.studyId };
       const batchBytes = bytesOf(files) + bytesOf(att);
@@ -1061,6 +1092,7 @@ async function openUploadModal(onDone) {
         category: it.kind === 'dicom' ? 'imaging' : fdv.get('category'),
         examDate: fdv.get('examDate') || '', center: fdv.get('center') || '', notes: fdv.get('notes') || '',
         acceptTerms: termsBox && termsBox.checked ? '1' : '',
+        anonymized: it.kind === 'dicom' && anonBox.checked ? '1' : '',
       };
       const r = await send(it, meta);
       // نسخة أحدث من نفس البطاقة تحل محل السابقة (الدفعات تعيد الدراسة نفسها)
@@ -1074,6 +1106,9 @@ async function openUploadModal(onDone) {
         if (f.originalSize > f.size) return t('up.noteSaved', { from: fmtSize(f.originalSize), to: fmtSize(f.size), pct: Math.round((1 - f.size / f.originalSize) * 100) });
         return t('up.noteDone');
       });
+      if (it.anonOk) notes.push(icon('shield') + ' ' + t('anon.done', { n: it.anonOk }));
+      if (it.anonFailed) notes.push(t('anon.failed', { n: it.anonFailed }));
+      if (it.burnedIn) notes.push(t('anon.burnedIn', { n: it.burnedIn }));
       if (dups) notes.push(t('up.noteDuplicates', { n: dups }));
       if (notImg) notes.push(t('up.noteSkipped', { n: notImg }));
       if (r.ok && (mine.size || dups)) {

@@ -546,6 +546,14 @@ blockquote { margin: 0 0 12px; background: var(--gold-l); border-inline-start: 3
 .st-icon.ok { background: var(--green); color: #fff; animation: pop .3s; }
 .st-icon.bad { background: var(--red-l); color: var(--red); }
 .st-icon .ic { width: 16px; height: 16px; stroke-width: 3; }
+.anon-toggle { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: var(--teal-l, #E6F4F3); border: 1px solid #B9DEDB; border-radius: 12px; margin-bottom: 14px; cursor: pointer; font-size: 14px; }
+.anon-toggle[hidden] { display: none; }
+.anon-toggle input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--teal); flex: none; }
+.anon-toggle b { display: flex; align-items: center; gap: 6px; }
+.anon-toggle b svg { width: 16px; height: 16px; }
+.anon-toggle small { display: block; color: var(--muted, #5b6b75); margin-top: 3px; line-height: 1.5; }
+.anon-toggle .anon-pdf { color: #8a5a00; }
+.anon-toggle .anon-pdf[hidden] { display: none; }
 .terms-check { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: var(--gold-l); border: 1px solid #F3D99A; border-radius: 12px; margin-bottom: 14px; cursor: pointer; font-size: 14px; }
 .terms-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--teal); flex: none; }
 .terms-check a { font-weight: 700; text-decoration: underline; }
