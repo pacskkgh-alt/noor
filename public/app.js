@@ -346,6 +346,14 @@ function renderAuth(isRegister) {
 
   const form = $('#auth-form');
   const slot = $('#auth-slot');
+  // التسجيل الجديد متوقف مؤقتاً: رسالة بدل النموذج
+  if (isRegister && state.registrationOpen === false) {
+    slot.innerHTML = `<div class="auth-card"><div class="status-ic">${icon('clock')}</div>
+      <h1>${t('reg.closedTitle')}</h1><p class="muted">${t('reg.closedSub')}</p>
+      <a class="btn btn-primary btn-block btn-lg" href="#/login">${t('auth.login')}</a>
+      <a class="btn btn-ghost btn-block" href="#/cd">${t('cd.cta')}</a></div>`;
+    return;
+  }
   const fp = $('#forgot-link');
   if (fp) fp.onclick = e => { e.preventDefault(); renderForgot(slot, () => renderAuth(false)); };
   if (isRegister) {
@@ -1744,10 +1752,18 @@ async function viewProfile(el) {
 // ============ الأدمن ============
 async function viewAdminOverview(el) {
   const s = await api('/api/admin/stats');
+  el.onclick = async e => {
+    if (!e.target.closest('#reg-toggle')) return;
+    const open = !s.registrationOpen;
+    if (!await confirmBox(open ? t('reg.confirmOpen') : t('reg.confirmClose'), { okText: open ? t('reg.openBtn') : t('reg.closeBtn'), danger: !open })) return;
+    try { await api('/api/admin/registration', { method: 'POST', body: { open } }); toast(open ? t('reg.open') : t('reg.closed')); render(); } catch (ex) { toast(errMsg(ex), 'err'); }
+  };
   const max = Math.max(1, ...s.days.map(d => Math.max(d.uploads, d.shares)));
   const catTotal = Math.max(1, Object.values(s.byCat).reduce((a, b) => a + b, 0));
   el.innerHTML = `
     ${pageHead(t('adm.overview'), t('adm.overviewSub'))}
+    <div class="card reg-card"><div><b>${t('reg.title')}</b> <span class="status ${s.registrationOpen ? 'st-on' : 'st-warn'}">${s.registrationOpen ? t('reg.open') : t('reg.closed')}</span><p class="muted small">${t('reg.note')}</p></div>
+      <button class="btn ${s.registrationOpen ? 'btn-ghost' : 'btn-primary'}" id="reg-toggle">${s.registrationOpen ? t('reg.closeBtn') : t('reg.openBtn')}</button></div>
     ${s.maintenance ? `<div class="maint-card">${icon('alert')}<div><b>${t('mt.adminTitle')}</b><p>${t('mt.adminSub')}</p></div></div>` : ''}
     ${s.pendingDoctors ? `<button class="alert-banner" data-go="/doctors">${icon('shield')} ${t('adm.pendingAlert', { n: s.pendingDoctors })} <span>←</span></button>` : ''}
     <div class="stat-grid">
@@ -2623,7 +2639,7 @@ async function renderSharePage(token) {
 (async () => {
   try {
     const me = await api('/api/auth/me');
-    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo; state.aiEnabled = !!me.aiEnabled; state.billing = me.billing || null;
+    state.user = me.user; state.demo = !!me.demo; state.allowVideo = !!me.allowVideo; state.aiEnabled = !!me.aiEnabled; state.billing = me.billing || null; state.registrationOpen = me.registrationOpen !== false;
     // قفل الأمان: شريط ظاهر للجميع عندما تكون المنصة في وضع الصيانة
     if (me.maintenance) {
       const bar = document.createElement('div');

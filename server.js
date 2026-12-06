@@ -43,6 +43,14 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 // التحليل الذكي يرسل صور الدراسة (حتى 30MB)، وبقية الطلبات صغيرة
 const jsonSmall = express.json({ limit: '1mb' }), jsonLarge = express.json({ limit: '30mb' });
 app.use((req, res, next) => (/\/ai-analysis$/.test(req.path) ? jsonLarge : jsonSmall)(req, res, next));
+// إيقاف التسجيل الجديد مؤقتاً (من لوحة الأدمن). الدخول وبقية المنصة تعمل كالمعتاد
+const registrationOpen = () => !(db.settings && db.settings.registrationClosed);
+app.use((req, res, next) => {
+  if (req.method === 'POST' && req.path === '/api/auth/register' && !registrationOpen()) {
+    return res.status(403).json({ error: 'registration_closed' });
+  }
+  next();
+});
 app.use((req, res, next) => {
   if (MAINTENANCE && req.method === 'POST' && /^\/api\/(auth\/register|files$|shares$)/.test(req.path)) {
     return res.status(503).json({ error: 'maintenance' });
@@ -410,6 +418,7 @@ app.post('/api/auth/otp/verify', (req, res) => {
   otp.dropChallenge(c);
 
   if (c.purpose === 'register') {
+    if (!registrationOpen()) return res.status(403).json({ error: 'registration_closed' });
     const user = c.pendingUser;
     if (db.users.some(u => u.email === user.email)) return res.status(409).json({ error: 'email_taken' });
     if (phoneTaken(user.phone)) return res.status(409).json({ error: 'phone_taken' });
@@ -474,7 +483,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, demo: DEMO, allowVideo: ALLOW_VIDEO, aiEnabled: ai.ENABLED, billing: billing.publicSettings(db) }));
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user), otpDevMode: otp.DEV_MODE, maintenance: MAINTENANCE, registrationOpen: registrationOpen(), demo: DEMO, allowVideo: ALLOW_VIDEO, aiEnabled: ai.ENABLED, billing: billing.publicSettings(db) }));
 
 app.patch('/api/auth/me', auth(), (req, res) => {
   const { name, currentPassword, newPassword } = req.body || {};
@@ -1000,6 +1009,13 @@ app.get('/api/admin/billing', admin, (req, res) => {
     }),
   });
 });
+app.post('/api/admin/registration', admin, (req, res) => {
+  db.settings = db.settings || {};
+  db.settings.registrationClosed = !req.body?.open;
+  log(req, req.user.id, db.settings.registrationClosed ? 'registration_closed' : 'registration_opened');
+  save();
+  res.json({ registrationOpen: registrationOpen() });
+});
 app.patch('/api/admin/billing', admin, (req, res) => {
   const s = billing.settings(db);
   const { prices, tempDays, enforce } = req.body || {};
@@ -1067,7 +1083,7 @@ app.get('/api/admin/stats', admin, (req, res) => {
     suspended: users.filter(u => u.status !== 'active').length,
     files: files.length, storage: files.reduce((a, f) => a + (f.size || 0), 0),
     trash: { files: trashed.length, users: db.users.length - users.length, size: trashed.reduce((a, f) => a + (f.size || 0), 0) },
-    maintenance: MAINTENANCE,
+    maintenance: MAINTENANCE, registrationOpen: registrationOpen(),
     shares: db.shares.length, activeShares: db.shares.filter(shareActive).length,
     shareViews: db.shares.reduce((a, s) => a + (s.accessLog || []).length, 0),
     centers: db.centers.length, byCat, byKind, days, viewer: viewerStats(),
@@ -1395,6 +1411,15 @@ const dropSessionsOf = ids => {
 {
   const n = billing.grantFounders(db);
   if (n) { console.log(`🎁 منح الخطة الدائمة لـ ${n} مستخدم مؤسس`); store.save(); }
+}
+// إيقاف التسجيل الجديد عند أول تشغيل لهذه الميزة (بطلب صاحب المنصة)، ثم يتحكم به الأدمن من لوحته
+{
+  db.settings = db.settings || {};
+  if (!db.settings.registrationSwitchAt) {
+    db.settings.registrationSwitchAt = new Date().toISOString();
+    db.settings.registrationClosed = true;
+    store.save(); console.log('⏸️ التسجيل الجديد متوقف مؤقتاً (يُفتح من لوحة الأدمن).');
+  }
 }
 // تذكير انتهاء الخطة المؤقتة قبل أسبوع (يظهر داخل الحساب)
 setInterval(() => {

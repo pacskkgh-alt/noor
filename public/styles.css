@@ -771,3 +771,6 @@ body.embedded .modal-viewer { max-width: none; width: 100vw; height: 100vh; max-
 @media (max-width: 640px) { .cd-local { display: none; } .cd-main h1 { font-size: 22px; } }
 
 .pub-footer a { color: inherit; opacity: .8; }
+.reg-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.reg-card p { margin: 6px 0 0; }
+@media (max-width: 600px) { .reg-card { flex-direction: column; align-items: stretch; } }
