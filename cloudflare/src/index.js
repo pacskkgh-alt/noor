@@ -123,8 +123,30 @@ const WAKE_PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8
 <div style="width:36px;height:36px;margin:22px auto 0;border:4px solid #D3E3F8;border-top-color:#1E6FD9;border-radius:50%;animation:s 1s linear infinite"></div></div>
 <style>@keyframes s{to{transform:rotate(360deg)}}</style></body></html>`;
 
+// ملف ثابت لا يتغير محتواه: ملفات /build/ أو ملف واجهة يحمل رقم النسخة ?v=
+function isStaticAsset(url) {
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/') || url.pathname.startsWith('/m/')) return false;
+  if (url.pathname.startsWith('/build/')) return true;
+  return url.searchParams.has('v') && /\.(js|css|svg|png|woff2?|wasm)$/.test(url.pathname);
+}
+
+async function cachedAsset(request, url, stub, ctx) {
+  const cache = caches.default;
+  const key = new Request(url.toString(), { method: 'GET' }); // بلا كوكيز أو ترويسات المستخدم
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  // نطلب نسخة غير مضغوطة لنحفظها؛ Cloudflare يضغطها للزائر تلقائياً
+  const res = await stub.fetch(new Request(url.toString(), { method: 'GET', headers: { 'accept-encoding': 'identity' } }));
+  const cc = res.headers.get('cache-control') || '';
+  if (res.status !== 200 || !/immutable/.test(cc)) return res;
+  const out = new Response(res.body, res);
+  out.headers.delete('set-cookie');
+  ctx.waitUntil(cache.put(key, out.clone()));
+  return out;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     // www.noorpacs.com → noorpacs.com (تحويل دائم مع الحفاظ على المسار)
     const url = new URL(request.url);
     if (url.hostname.startsWith('www.')) {
@@ -132,6 +154,10 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     const stub = env.NOOR.get(env.NOOR.idFromName('main'));
+    // ملفات الواجهة الثابتة (العارض والملفات ذات رقم النسخة) تُحفظ في شبكة Cloudflare القريبة من الزائر
+    if (request.method === 'GET' && isStaticAsset(url)) {
+      try { return await cachedAsset(request, url, stub, ctx); } catch (e) { console.error('edge cache', e); }
+    }
     try {
       return await stub.fetch(request);
     } catch (e) {
